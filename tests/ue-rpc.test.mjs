@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import { test } from 'node:test'
 import { requestUE, isUESuccess, onUEEvent } from '../src/utils/demoRpc.js'
 import { DasGroupLayer } from '../src/components/lib/Layer/DasGroupLayer.js'
@@ -22,7 +23,7 @@ function openViewer(t, send) {
     if (previous === undefined) delete globalThis.window
     else globalThis.window = previous
   })
-  return { stream, reply }
+  return { stream, reply, viewer, listeners }
 }
 
 test('concurrent requests receive only the matching class and command ID', async t => {
@@ -112,4 +113,50 @@ test('tool listeners accept both UE event formats and ignore command replies', t
   stop()
   reply(message)
   assert.deepEqual(points, [1, 2, 3])
+})
+
+test('the same viewer can reconnect immediately before old request cleanup finishes', async t => {
+  const sent = []
+  const { viewer, reply, listeners } = openViewer(t, message => { sent.push(message); return true })
+  delete viewer.stream
+  viewer.events = new EventTarget()
+  const first = requestUE('Scene', 'getCurrentPawnType')
+  const firstRejected = assert.rejects(first, /已断开/)
+  viewer.events.dispatchEvent(new Event('disconnect'))
+  const second = requestUE('Scene', 'getOrthoWidth')
+  assert.equal(listeners.size, 1)
+  await firstRejected
+  assert.equal(listeners.size, 1)
+  const third = requestUE('Camera', 'getCameraFlyInfoLLH')
+  assert.equal(listeners.size, 1)
+  reply({ ...sent[2], value: 'new-camera' })
+  reply({ ...sent[1], value: 'new-scene' })
+  assert.deepEqual((await Promise.all([second, third])).map(result => result.value), ['new-scene', 'new-camera'])
+  assert.equal(listeners.size, 0)
+})
+
+test('a viewer without stream removes lifecycle listeners from their original event target', async t => {
+  let last
+  const { viewer, reply, listeners } = openViewer(t, message => { last = message; return true })
+  delete viewer.stream
+  const originalEvents = new EventTarget()
+  viewer.events = originalEvents
+  const first = requestUE('Scene', 'getCurrentPawnType')
+  const firstRejected = assert.rejects(first, /已断开/)
+  const replacementEvents = new EventTarget()
+  viewer.events = replacementEvents
+  originalEvents.dispatchEvent(new Event('disconnect'))
+  await firstRejected
+  for (const event of ['disconnect', 'dispose']) {
+    assert.equal(getEventListeners(originalEvents, event).length, 0)
+    assert.equal(getEventListeners(replacementEvents, event).length, 0)
+  }
+  assert.equal(listeners.size, 0)
+  const second = requestUE('Scene', 'getOrthoWidth')
+  reply({ ...last, result: 'Success' })
+  assert.equal((await second).result, 'Success')
+  for (const event of ['disconnect', 'dispose']) {
+    assert.equal(getEventListeners(replacementEvents, event).length, 0)
+  }
+  assert.equal(listeners.size, 0)
 })

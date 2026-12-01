@@ -11,6 +11,7 @@
     "dev": "vite",
     "test": "node --test tests/*.test.mjs",
     "build": "vue-tsc -b && vite build",
+    "build:wasm": "vue-tsc -b && vite build --config vite.wasm.config.ts",
     "build:nginx": "vite build && node scripts/build-nginx.js",
     "preview": "vite preview",
     "docs": "node scripts/generate-docs.js",

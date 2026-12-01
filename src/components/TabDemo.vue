@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, provide, ref, type Component } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, provide, ref, type Component } from 'vue'
 import { DemoRequestError } from '../utils/demoRpc.js'
 import WorkbenchIcon from './WorkbenchIcon.vue'
+import dasApiLogo from '../assets/das-api.svg'
 import SceneViewport from './sence.vue'
 import ApiDemoCatalog from './ApiDemoCatalog.vue'
 import ApiExampleOutput from './ApiExampleOutput.vue'
@@ -9,6 +10,22 @@ import ApiStyleGuide from './ApiStyleGuide.vue'
 import ApiReference from './ApiReference.vue'
 import { demoCatalog, type CatalogNode } from './demoCatalog'
 
+const wasmHost = inject('wasmHost', null)
+/**
+ * 场景 Viewer 模式（传给 sence.vue 的 mode）：
+ * - 'pixel' : Pixel Streaming 像素流（默认）
+ * - 'embed' : EmbedViewer（UE 内嵌 WebView）
+ * - 'wasm'  : WasmViewer（本地 WebAssembly，需存在 wasmHost）
+ *
+ * 代码中修改 viewerMode 的方式：
+ * 1. 修改默认模式（保留 URL ?viewer=pixel|embed 覆盖）：把下方末尾的 'pixel' 改为 'embed'
+ * 2. 强制固定模式（忽略 URL 参数）：直接改为 ref<'pixel' | 'embed' | 'wasm'>('embed')
+ * 3. 运行时代码切换：给 viewerMode.value 赋值（如 viewerMode.value = 'embed'），需要同步地址栏时再调用 switchViewer()
+ */
+const requestedViewer = new URLSearchParams(window.location.search).get('viewer')
+const viewerMode = ref<'pixel' | 'embed' | 'wasm'>(requestedViewer === 'embed' || requestedViewer === 'pixel'
+  ? requestedViewer : wasmHost ? 'wasm' : 'pixel')
+const transportLabel = computed(() => ({ pixel: 'Pixel Streaming · UE 5.3', embed: 'EmbedViewer · UE 内嵌', wasm: 'WebAssembly · 本地运行' })[viewerMode.value])
 const panels = import.meta.glob<Component>(
   ['./Demo*.vue', './Das*Demo.vue', './ScreenPosInformerDemo.vue', './SceneDemo.vue', './levelSequence.vue', './weatherDemo.vue'],
   { eager: true, import: 'default' },
@@ -28,7 +45,7 @@ const component = computed(() => panels['./' + entry.value.file + '.vue'])
 const camera = computed(() => selected.value === 'camera-universal')
 // These panels already gate their UE commands and offer local actions before connection.
 const handlesOffline = computed(() => camera.value || [
-  'polylineTool', 'polylineLayer', 'videoCompositeLayer', 'gizmosAxisColors', 'closeElectronApp',
+  'polylineTool', 'polylineLayer', 'videoCompositeLayer', 'gizmosAxisColors', 'closeElectronApp', 'dasWebAssembly',
 ].includes(selected.value))
 const title = computed(() => entry.value.name)
 
@@ -119,6 +136,11 @@ function setConnection(connected: boolean, label: string) {
     result.value = 'UE 连接已断开，本次调用尚未收到返回。'
   }
 }
+function switchViewer() {
+  const url = new URL(window.location.href)
+  url.searchParams.set('viewer', viewerMode.value)
+  window.history.replaceState(window.history.state, '', url)
+}
 function onCameraResult(value: string) {
   result.value = value
   showResult.value = Boolean(value)
@@ -160,7 +182,7 @@ onBeforeUnmount(() => {
     <header class="studio-bar" :inert="!!expanded">
       <button v-show="!catalogOpen || isCompact" ref="catalogButton" class="studio-tool catalog-trigger" type="button"
         aria-label="切换示例目录" :aria-expanded="catalogOpen" aria-controls="workbench-catalog" @click="toggleCatalog(!catalogOpen)"><WorkbenchIcon name="menu" /></button>
-      <div class="studio-brand"><img src="/das-api.svg" alt=""><strong>DAS</strong><i></i><span>API Demo</span></div>
+      <div class="studio-brand"><img :src="dasApiLogo" alt=""><strong>DAS</strong><i></i><span>API Demo</span></div>
       <nav class="studio-links" aria-label="工作区视图">
         <button type="button" :aria-current="!guide ? 'page' : undefined" @click="showGuide(false)"><WorkbenchIcon name="grid" />示例工作台</button>
         <button type="button" :aria-current="guide ? 'page' : undefined" @click="showGuide(true)"><WorkbenchIcon name="palette" />样式规范</button>
@@ -185,12 +207,19 @@ onBeforeUnmount(() => {
             <section class="studio-card scene-card" :class="{ enlarged: expanded === 'scene' }" :inert="expanded === 'parameters'" aria-label="场景视口">
               <header class="studio-card-head">
                 <h2><WorkbenchIcon name="cube" />场景视口</h2>
-                <button ref="activeSceneButton" type="button" class="studio-tool" :aria-expanded="expanded === 'scene'" @click="expand('scene')">
-                  <WorkbenchIcon name="expand" />{{ expanded === 'scene' ? '还原视口' : '放大视口' }}
-                </button>
+                <div class="studio-actions">
+                  <select v-model="viewerMode" class="viewer-mode" aria-label="Viewer 接入方式" @change="switchViewer">
+                    <option value="pixel">Pixel Streaming</option>
+                    <option value="embed">EmbedViewer</option>
+                    <option v-if="wasmHost" value="wasm">WebAssembly</option>
+                  </select>
+                  <button ref="activeSceneButton" type="button" class="studio-tool" :aria-expanded="expanded === 'scene'" @click="expand('scene')">
+                    <WorkbenchIcon name="expand" />{{ expanded === 'scene' ? '还原视口' : '放大视口' }}
+                  </button>
+                </div>
               </header>
-              <div class="scene-surface"><SceneViewport @status="setConnection" @command="onCommand" @response="onResponse" @command-error="onCommandError" /></div>
-              <footer class="scene-foot"><span><span class="signal-dot" :class="{ online: ready }"></span>{{ connection }}</span><span>Pixel Streaming · UE 5.3</span></footer>
+              <div class="scene-surface"><SceneViewport :key="viewerMode" :mode="viewerMode" @status="setConnection" @command="onCommand" @response="onResponse" @command-error="onCommandError" /></div>
+              <footer class="scene-foot"><span><span class="signal-dot" :class="{ online: ready }"></span>{{ connection }}</span><span>{{ transportLabel }}</span></footer>
             </section>
             <section class="studio-card parameters-card" :class="{ enlarged: expanded === 'parameters' }" :inert="expanded === 'scene'" aria-label="参数配置">
               <header class="studio-card-head">
@@ -206,6 +235,7 @@ onBeforeUnmount(() => {
               <p v-if="!ready && !handlesOffline" class="panel-connection-note">连接 UE 场景后即可操作参数。</p>
               <div ref="parameterBody" class="demo-panel-content" :class="{ 'legacy-panel': !camera }" :inert="!handlesOffline && !ready">
                 <component v-if="camera" :is="component" ref="cameraPanel" :ready="ready" @snippet="snippet = $event" @result="onCameraResult" />
+                <component v-else-if="selected === 'dasWebAssembly'" :is="component" @result="onCameraResult" />
                 <component v-else :is="component" :key="handlesOffline ? selected : selected + sessionNumber" />
               </div>
             </section>
@@ -219,3 +249,8 @@ onBeforeUnmount(() => {
     <ApiReference ref="reference" :owner="entry.owner || ''" :file="entry.file!" />
   </div>
 </template>
+
+<style scoped>
+.scene-card > .studio-card-head { flex-wrap: wrap; padding-block: 7px; }
+.viewer-mode { min-width: 0; max-width: 150px; border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; color: var(--ink); background: white; font-size: 12px; }
+</style>

@@ -52,3 +52,86 @@ npm run dev
 `npm run build` 会先执行严格 TypeScript 检查，再将 Web 前端打包到 `dist`。`npm run docs`、`npm run docs:html` 和 `npm run docs:all` 使用 TypeScript 解析项目的 JS/JSDoc，生成 Markdown 或 HTML 文档。
 
 `Pack/SignallingWebServer/app.cjs` 已随仓库提交，克隆后可直接用于运行或重新打包信令服务。
+
+## 按平台选择 Viewer
+
+Demo 的「场景视口」右上角可切换 `Pixel Streaming` 和 `EmbedViewer`；通过 `mountDasDemo` 挂载的 Wasm 工作台还可选择 `WebAssembly`。切换时会释放原 Viewer，再绑定所选 Viewer。选择保存在当前地址的 `viewer` 参数中，UE 内嵌 WebView 可直接打开 `?viewer=embed`，等待 `window.ue.daswebbridge.onmessage` 就绪后操作示例；回包仍交给 `window.viewer.onMessage(raw)`。
+
+用户按运行平台选择对应 Viewer，和之前一样自行设置 `window.viewer`，业务 SDK 的调用方式相同：
+
+| Viewer | 平台 | 入口 |
+| --- | --- | --- |
+| `Viewer` | 浏览器通过 Pixel Streaming 连接 UE | `src/components/lib/Viewer.js` |
+| `EmbedViewer` | UE 内嵌 WebView | `src/components/lib/EmbedViewer.js` |
+| `WasmViewer` | 与 UE WebAssembly 游戏处于同一页面 | `src/utils/WasmViewer.js` |
+
+像素流送：
+
+```js
+import Viewer from './src/components/lib/Viewer.js'
+
+window.viewer = new Viewer({ useUrlParams: false, signalServer: 'ws://127.0.0.1:6543' })
+document.querySelector('#player').appendChild(window.viewer.rootElement)
+```
+
+UE 内嵌 WebView：
+
+```js
+import EmbedViewer from './src/components/lib/EmbedViewer.js'
+
+window.viewer = new EmbedViewer()
+```
+
+内嵌页面继续通过原有 UE 桥接入口将回包交给 `window.viewer.onMessage(raw)`。
+
+UE WebAssembly：
+
+```js
+import WasmViewer from './src/utils/WasmViewer.js'
+
+const viewer = new WasmViewer()
+window.viewer = viewer
+viewer.events.addEventListener('connect', () => { window.viewer = viewer })
+```
+
+当前 UE 包安装通道时会占用 `window.viewer`，调用方在每次连接时重新绑定自己选择的 Viewer。
+
+三者均提供 `sendMessage`、`addResponseEventListener`、`removeResponseEventListener`。平台通道就绪后，继续直接调用原有 SDK：
+
+```js
+import { Camera } from './src/components/lib/Scene/Camera.js'
+
+const cameraInfo = await Camera.getCameraFlyInfoLLH()
+console.log(cameraInfo)
+```
+
+`WasmViewer` 通过 `window.ue.dasPixelStreaming` 收发，提供 `ready`、`session` 和 `events` 上的 `connect` / `disconnect` / `dispose` 事件。它不改写插件对象，也不自动设置 `window.viewer`；`dispose()` 只清理自身订阅和定时器。工作台的日志、超时等辅助逻辑放在调用方 `src/utils/viewerWorkbench.js`，用户接入直接使用所选 Viewer。
+
+## 在 UE WebAssembly 页面中接入
+
+`npm run build:wasm` 将同页工作台单独输出到 `dist-wasm/`，保留常规 `dist/`。将 `dist-wasm` 的全部内容放到 UE 游戏网页旁的 `das-demo/` 子目录，保留资源相对路径。此入口复用 UE 加载器已创建的 canvas，由独立 `WasmViewer` 通过 `window.ue.dasPixelStreaming` 通讯；原加载器继续负责 UE 游戏包。
+
+在原 UE 游戏页面的 body 中提供一个独立容器，并在原有游戏加载器之外加载工作台：
+
+```html
+<link rel="stylesheet" href="./das-demo/das-api-demo.css">
+<div id="das-api-demo"></div>
+<script type="module">
+  import { mountDasDemo } from './das-demo/das-api-demo.js'
+
+  const unmountDasDemo = mountDasDemo({
+    target: '#das-api-demo',
+    canvas: document.querySelector('#canvas'),
+  })
+  // 离开工作台时调用；原 canvas 的位置和内联样式会恢复。
+  // unmountDasDemo()
+</script>
+```
+
+调用前须由原 UE 加载器创建 canvas；工作台会等待 DasPixel Wasm 通道就绪。关卡需加载 `DasWebCommand`；其 Wasm 实现会自动复用或创建 `DasWebAssembly` 接入 Actor。宿主页面仍负责加载 UE 的 JS、Wasm、资源及启动游戏，继续保留原有安全上下文、跨源隔离和缓存配置。
+
+工作台与 Wasm 必须处于同一页面。当前入口不跨 iframe 或 worker 转发消息；`.wasm` 文件选择功能是附加消息模块的演示，不能替代完整 UE 游戏加载器。一个页面同时挂载一个工作台，返回的卸载函数可重复调用，卸载后可重新挂载。
+
+挂载容器会获得 `das-wasm-demo` class，输出 CSS（包括 Element Plus 浮层）限定在该容器内。原有容器 class、UE canvas 的像素尺寸及游戏运行状态由宿主管理；卸载只恢复工作台的挂载和样式调整。
+
+完整装配、跨版本适配、预览与卸载步骤见 [UE Wasm 接入说明](WASM_INTEGRATION.md)。

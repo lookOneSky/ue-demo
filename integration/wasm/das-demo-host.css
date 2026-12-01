@@ -1,0 +1,7 @@
+html.das-demo-integrated,
+html.das-demo-integrated body { margin: 0; height: 100%; overflow: hidden; }
+html.das-demo-integrated #das-api-demo { position: fixed; inset: 0; z-index: 0; overflow: auto; overscroll-behavior: contain; touch-action: auto; user-select: text; -webkit-user-select: text; background: #f3f6fb; color: #172e4c; }
+html.das-demo-integrated #das-api-demo input,
+html.das-demo-integrated #das-api-demo textarea { user-select: text; -webkit-user-select: text; touch-action: auto; }
+html.das-demo-integrated #das-api-demo #hint,
+html.das-demo-integrated #das-api-demo #toast { position: absolute; left: 12px; top: 12px; max-width: calc(100% - 24px); }

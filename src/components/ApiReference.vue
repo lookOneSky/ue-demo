@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 import { loadDemoSource } from './demoSources'
 
 const props = defineProps<{ owner: string; file: string }>()
-const sdk = import.meta.glob<string>(['./lib/{Layer,Scene,Tool}/**/*.js', './lib/DasClassBase.js'], { query: '?raw', import: 'default' })
+const sdk = import.meta.glob<string>(['./lib/{Layer,Scene,Tool}/**/*.js', './lib/DasClassBase.js', '../utils/DasWebAssembly.js'], { query: '?raw', import: 'default' })
 const id = useId()
 const dialog = ref<HTMLDialogElement>()
 const visible = ref(false)
@@ -83,7 +83,9 @@ watch(currentModule, async (item, _, onCleanup) => {
 // documentation verbatim, including class fields assigned to async functions.
 const methods = computed(() => {
   const text = source.value
-  const declarations = /^ {4}((?:(?:static|async|get|set)\s+)*([\w$]+)(?:\s*=\s*(?:async\s+)?function)?\s*\([^)]*\))\s*\{/gm
+  const declarations = currentModule.value?.path.startsWith('../utils/')
+    ? /^export\s+((?:async\s+)?function\s+([\w$]+)\s*\([^)]*\))\s*\{/gm
+    : /^ {4}((?:(?:static|async|get|set)\s+)*([\w$]+)(?:\s*=\s*(?:async\s+)?function)?\s*\([^)]*\))\s*\{/gm
   return Array.from(text.matchAll(declarations)).filter(match => match[2] !== 'constructor').map(match => {
     const before = text.slice(0, match.index).trimEnd()
     let doc = ''
@@ -138,7 +140,7 @@ function showParent() {
       <div :key="file + selected" class="reference-body">
         <p v-if="status" role="status">{{ status }}</p>
         <template v-else-if="source && currentModule">
-          <p class="source-path">{{ currentModule.path.slice(2) }}<span v-if="baseClass"> · 继承
+          <p class="source-path">{{ currentModule.path.replace(/^\.\//, '') }}<span v-if="baseClass"> · 继承
             <button v-if="parentModule" type="button" class="parent-class" @click="showParent">{{ baseClass }}</button>
             <template v-else>{{ baseClass }}</template>
           </span></p>

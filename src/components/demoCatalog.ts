@@ -117,6 +117,7 @@ export const demoCatalog: CatalogNode[] = [
       example('videoCompositeLayer', '视频合成图层', 'DemoDasVideoComposite', 'DasVideoCompositeLayer'),
       example('loadModelSubView', '模型子视口', 'DemoDasLoadModelSubView', 'DasLoadModelSubView'),
     ]),
+    example('dasWebAssembly', 'WebAssembly 消息收发', 'DemoDasWebAssembly', 'DasWebAssembly · CustomMessage', '通过 CustomMessage 收发 JSON，支持像素流和本地 UE WebAssembly 通道；也可加载遵循示例接口的独立 .wasm 模块。'),
     example('closeElectronApp', '关闭 Electron 应用', 'DemoDasElectron', 'DasElectron'),
   ]),
 ]

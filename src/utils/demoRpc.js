@@ -45,6 +45,9 @@ function requestChannel(viewer) {
   const existing = viewerRequests.get(viewer)
   if (existing) return existing
   const pending = new Map()
+  const stream = viewer.stream
+  const viewerEvents = viewer.events
+  let closed = false
   // 热更新时旧面板可能还在等待回包，各实例分别订阅以免互相覆盖。
   const listenerKey = 'ApiDemoRequests-' + createGuid()
   viewer.addResponseEventListener(listenerKey, raw => {
@@ -55,18 +58,27 @@ function requestChannel(viewer) {
     else request.resolve(reply)
   })
   function disconnect() {
-    for (const request of pending.values()) request.reject(new DemoRequestError('UE 连接已断开'))
+    const waiting = [...pending.values()]
+    pending.clear()
+    detach()
+    for (const request of waiting) request.reject(new DemoRequestError('UE 连接已断开'))
   }
   const events = ['webRtcConnecting', 'dataChannelClose', 'webRtcDisconnected', 'webRtcFailed']
-  for (const event of events) viewer.stream.addEventListener(event, disconnect)
-  viewer.events?.addEventListener('dispose', disconnect)
+  for (const event of events) stream?.addEventListener(event, disconnect)
+  viewerEvents?.addEventListener('dispose', disconnect)
+  viewerEvents?.addEventListener('disconnect', disconnect)
+  function detach() {
+    if (closed) return
+    closed = true
+    if (viewerRequests.get(viewer) === channel) viewerRequests.delete(viewer)
+    viewer.removeResponseEventListener(listenerKey)
+    for (const event of events) stream?.removeEventListener(event, disconnect)
+    viewerEvents?.removeEventListener('dispose', disconnect)
+    viewerEvents?.removeEventListener('disconnect', disconnect)
+  }
   function release(commandID) {
     pending.delete(commandID)
-    if (pending.size) return
-    viewerRequests.delete(viewer)
-    viewer.removeResponseEventListener(listenerKey)
-    for (const event of events) viewer.stream.removeEventListener(event, disconnect)
-    viewer.events?.removeEventListener('dispose', disconnect)
+    if (!pending.size) detach()
   }
   const channel = { pending, release }
   viewerRequests.set(viewer, channel)
