@@ -23,11 +23,10 @@ export const demoCatalog: CatalogNode[] = [
       example('caveCameraLook', '洞窟内相机定位', 'DemoCaveCameraLook', 'DasUtilsCalCircleLook · Camera'),
     ]),
     group('operator', '操作器设置', [
-      example('camera-setting', '操作器切换', 'DemoCameraSetting', 'Scene'),
+      example('camera-setting', '操作器切换', 'DemoCameraSetting', 'Scene · DasFreeFlightCamera', '切换通用、人物、自由操作器，并调节自由操作器的移动速度。'),
       example('camera-projection', '投影切换', 'DemoCameraProjection', 'Scene'),
       example('camera-operator-bound', '操作器边界限制', 'DemoCameraOperatorBound', 'Camera', '控制相机边界检查开关与水平圆形限制范围；禁用边界检查时圆形范围暂不生效。'),
       example('camera-operator-setting', '通用操作器控制', 'DemoCameraOperatorSetting', 'Camera', '控制通用操作器 Pawn 启用状态、鼠标滚轮缩放速度倍率与强制近距离平移模式。'),
-      example('camera-freeflight', '第一人称操作器', 'DemoDasFreeFlightCamera', 'DasFreeFlightCamera'),
     ]),
     group('roaming', '路线漫游与导航', [
       example('cameraRoamingLayer', '相机路径漫游', 'DemoDasCameraRoamingLayer', 'DasCameraRoamingLayer'),
@@ -74,8 +73,7 @@ export const demoCatalog: CatalogNode[] = [
   group('tool', '绘制与编辑', [
     group('draw-lines', '点线绘制', [
       example('pointsTool', '点位绘制', 'DasPointsToolDemo', 'DasPointsTool'),
-      example('polylineTool', '多段线绘制', 'DemoDasPolylineTool', 'DasPolylineTool', '在视口采集折点，保存后可到「多段线图层」调整线条样式。'),
-      example('polylineLayer', '多段线图层', 'DemoDasPolylineLayer', 'DasPolylineLayer'),
+      example('polylineLayer', '多段线图层', 'DemoDasPolylineLayer', 'DasPolylineLayer · DasPointEditTool', '创建多段线图层，使用点编辑工具编辑图层点位，并调整线条样式或删除图层。'),
       example('fitEarthPolylineLayer', '贴地折线图层', 'DemoDasFitEarthPolylineLayer', 'DasFitEarthPolylineLayer'),
       example('splineLayer', '样条线图层', 'DemoDasSplineLayer', 'DasSpline'),
     ]),

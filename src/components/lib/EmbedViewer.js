@@ -112,13 +112,6 @@ class EmbedViewer {
 		this.responseCallbackMap.delete(strKye)
 	}
 
-	
-	setResolution(width, height) {
-		sendCommand({
-			Resolution: { Width: width, Height: height },
-		})
-	}
-
 	dispose() {
 		if (this.disposed) return
 		this.disposed = true
