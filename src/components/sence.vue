@@ -50,9 +50,11 @@ function updateKeyboard(event: Event) {
 
 // The bundled SDK recalculates its pointer coordinates on a window resize.
 function resizePlayer() {
+  if (!player.value || player.value.clientWidth <= 0 || player.value.clientHeight <= 0) return
   if (frame) return
   frame = requestAnimationFrame(() => {
     frame = 0
+    if (!player.value || player.value.clientWidth <= 0 || player.value.clientHeight <= 0) return
     window.dispatchEvent(new Event('resize'))
   })
 }
@@ -80,17 +82,27 @@ async function createViewer(mode: ViewerMode) {
   if (mode === 'wasm' && wasmHost) {
     return { kind: 'wasm' as const, instance: new WasmViewer() }
   }
-  const [{ default: Viewer }, { configurePixelStreaming }] = await Promise.all([
+  const [{ default: Viewer }, { configurePixelStreaming, syncPixelViewport }] = await Promise.all([
     import('./lib/Viewer.js'),
     import('../utils/pixelStreamingWorkbench.js'),
   ])
   if (listeners.signal.aborted) return null
   const signalServer = import.meta.env.VITE_SIGNAL_SERVER_URL?.trim() || 'ws://127.0.0.1:6543'
-  const instance = new Viewer({ InputControllers: [], useUrlParams: false, hideDefaultUI: true, signalServer })
-  return { kind: 'pixel' as const, instance, configurePixelStreaming }
+  const instance = new Viewer({
+    InputControllers: [],
+    useUrlParams: false,
+    hideDefaultUI: true,
+    signalServer,
+    matchViewResolution: true,
+  })
+  return { kind: 'pixel' as const, instance, configurePixelStreaming, syncPixelViewport }
 }
 
-function mountPixelViewer(active: any, configurePixelStreaming: (target: any) => (enabled: boolean) => void) {
+function mountPixelViewer(
+  active: any,
+  configurePixelStreaming: (target: any) => (enabled: boolean) => void,
+  syncPixelViewport: (target: any) => void,
+) {
   player.value!.appendChild(active.rootElement)
   bindViewer(active)
   setKeyboardInput = configurePixelStreaming(active)
@@ -105,15 +117,18 @@ function mountPixelViewer(active: any, configurePixelStreaming: (target: any) =>
     }
   }
   stream.addEventListener('webRtcConnecting', () => { channelOpen = false; setStatus(false, '正在连接 UE') })
-  stream.addEventListener('dataChannelOpen', () => { channelOpen = true; reportReady() })
+  stream.addEventListener('dataChannelOpen', () => { channelOpen = true; reportReady(); resizePlayer() })
   stream.addEventListener('dataChannelClose', () => { channelOpen = false; setStatus(false, '数据通道已关闭') })
   stream.addEventListener('webRtcFailed', () => { channelOpen = false; hasVideo.value = false; setStatus(false, '连接失败') })
   stream.addEventListener('webRtcDisconnected', () => { channelOpen = false; hasVideo.value = false; setStatus(false, 'UE 已断开') })
-  stream.addEventListener('videoInitialized', reportReady)
-  stream.addEventListener('playStream', () => { hasVideo.value = true; reportReady() })
-  player.value!.addEventListener('loadedmetadata', reportReady, { capture: true, signal: listeners.signal })
+  stream.addEventListener('videoInitialized', () => { syncPixelViewport(active); reportReady(); resizePlayer() })
+  stream.addEventListener('playStream', () => { hasVideo.value = true; syncPixelViewport(active); reportReady(); resizePlayer() })
+  player.value!.addEventListener('loadedmetadata', () => { syncPixelViewport(active); reportReady() }, { capture: true, signal: listeners.signal })
+  player.value!.addEventListener('resize', event => {
+    if (event.target instanceof HTMLVideoElement) syncPixelViewport(active)
+  }, { capture: true, signal: listeners.signal })
   player.value!.addEventListener('playing', event => {
-    if (event.target instanceof HTMLVideoElement) { hasVideo.value = true; reportReady() }
+    if (event.target instanceof HTMLVideoElement) { hasVideo.value = true; syncPixelViewport(active); reportReady() }
   }, { capture: true, signal: listeners.signal })
   observer = new ResizeObserver(resizePlayer)
   observer.observe(player.value!)
@@ -144,7 +159,7 @@ onMounted(async () => {
   observeViewer(viewer)
 
   if (created.kind === 'pixel') {
-    mountPixelViewer(viewer, created.configurePixelStreaming)
+    mountPixelViewer(viewer, created.configurePixelStreaming, created.syncPixelViewport)
     return
   }
 
@@ -174,6 +189,8 @@ onBeforeUnmount(() => {
     window.viewer = undefined
   }
 })
+
+defineExpose({ syncViewport: resizePlayer })
 </script>
 
 <template>
@@ -195,7 +212,9 @@ onBeforeUnmount(() => {
 .embed-note strong { color: var(--ink); font-size: 18px; }
 .embed-note p { margin: 8px 0 0; }
 .cover-credit { position: absolute; z-index: 2; left: 14px; bottom: 12px; pointer-events: none; border-radius: 4px; background: #102641bd; padding: 4px 8px; color: white; font-size: 11px; }
-.stream-host :deep(#playerUI) { position: absolute; inset: 0; }
+.stream-host :deep(#playerUI) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stream-host :deep(#videoElementParent) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; overflow: hidden; }
+.stream-host :deep(video) { position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important; object-fit: cover; }
 .stream-host:not(.has-video) :deep(#videoElementParent) { background: transparent; }
 .stream-host:not(.has-video) :deep(video) { opacity: 0; }
 .stream-host :deep(:is(#playOverlay, #infoOverlay, #disconnectOverlay, #connectOverlay, #errorOverlay, #afkOverlay)) {

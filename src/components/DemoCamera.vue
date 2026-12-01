@@ -7,13 +7,13 @@ import { isUESuccess, requestUE } from '../utils/demoRpc.js'
 const props = defineProps<{ ready: boolean }>()
 const emit = defineEmits<{ snippet: [code: string]; result: [message: string] }>()
 const methods = {
-  flyToCameraPositionByName: { name: '飞行到点位', help: '通过预设点位名称，让相机在指定时间内飞行到目标视角。' },
-  getCameraFlyInfoLLH: { name: '读取相机信息', help: '读取相机的位置与旋转，回填到「飞行到指定位置」的参数中。' },
-  flyToLocationLongLat: { name: '经纬度飞行', help: '基于场景地形高度，飞向指定经纬度。' },
+  getCameraFlyInfoLLH: { name: '读取相机信息', help: '读取相机的位置与旋转，回填到「飞行到指定位置」与「经纬度飞行」的参数中。' },
   flyToLocationLLH: { name: '飞行到指定位置', help: '使用经纬度、高度与欧拉角设置目标视角。' },
+  flyToLocationLongLat: { name: '经纬度自动高程飞行', help: '基于场景地形高度，飞向指定经纬度。' },
+  flyToCameraPositionByName: { name: '飞行到 UE 内置点位', help: '需先在 UE 中配置点位。通过预设点位名称，让相机在指定时间内飞行到目标视角。' },
 }
 type Method = keyof typeof methods
-const method = ref<Method>('flyToCameraPositionByName')
+const method = ref<Method>('getCameraFlyInfoLLH')
 const positionName = ref('相机点位1')
 const flyDuration = ref(5)
 const forbidAddHeight = ref(false)
@@ -137,7 +137,9 @@ async function run() {
       if (!isCameraView(result)) throw new Error('场景返回的相机信息缺少有效的位置或旋转数据。')
       lastView.value = result
       const [longitude, latitude, height] = result.locationLLH
+      const { pitch, yaw } = result.rotationLLH
       Object.assign(pose, result.rotationLLH, { longitude, latitude, height })
+      Object.assign(ground, { longitude, latitude, pitch, yaw })
     } else if (!isUESuccess(result)) {
       throw new Error('UE 未确认本次飞行成功。')
     }

@@ -1,371 +1,326 @@
 <script setup lang="ts">
-import { inject, ref, onMounted } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { Camera } from './lib/Scene/Camera.js'
-import { isLLH } from '../utils/cameraDemoView'
 
-// 边界检查
-const disableBoundCheck = ref(false)
+const getShareData = inject<(key: string) => unknown>('getShareData')
+const ready = computed(() => Boolean(getShareData?.('viewerReady')))
 
-// Pawn启用
+// Pawn 启用状态
 const pawnEnable = ref(true)
 
 // 鼠标滚轮缩放速度
 const mouseWheelSpeed = ref(1.0)
+const appliedWheelSpeed = ref<number | null>(null)
+const speedPresets = [0.5, 1.0, 2.0, 5.0]
 
 // 强制近距离平移模式
 const forceUseNearTranslationMode = ref(false)
 
-// 水平圆形限制范围
-const boundCenterLLH = ref([0, 0, 0]) // 圆心[经度,纬度,高度]
-const boundRadius = ref(0) // 半径（米），<=0关闭限制
-const boundCanIntersect = ref(true) // 越界时是否滑到圆边界（false直接拒绝移动）
+const busy = ref(false)
+const status = ref('')
+const statusKind = ref<'info' | 'success' | 'warning' | 'error'>('info')
+let session = 0
 
-// 切换边界检查
-const handleChangeDisableBoundCheck = async (val: boolean) => {
-  await Camera.setDisableBoundCheck(val)
-  await handleRefreshDisableBoundCheck()
-}
-const handleRefreshDisableBoundCheck = async () => {
-  disableBoundCheck.value = await Camera.isDisableBoundCheck()
+function setStatus(message: string, kind: 'info' | 'success' | 'warning' | 'error' = 'info') {
+  status.value = message
+  statusKind.value = kind
 }
 
-// 切换Pawn启用
-const handleChangePawnEnable = async (val: boolean) => {
-  await Camera.setPawnEnable(val)
-  await handleRefreshPawnEnable()
+async function runAction(action: (activeSession: number) => Promise<void>) {
+  if (!ready.value || busy.value) return
+  const activeSession = session
+  busy.value = true
+  try {
+    await action(activeSession)
+  } catch (error) {
+    if (activeSession === session) {
+      setStatus(error instanceof Error ? error.message : String(error), 'error')
+    }
+  } finally {
+    if (activeSession === session) busy.value = false
+  }
 }
-const handleRefreshPawnEnable = async () => {
-  pawnEnable.value = await Camera.getPawnEnable()
+
+async function syncPawnEnable(activeSession: number) {
+  const enabled = await Camera.getPawnEnable()
+  if (activeSession !== session) return
+  pawnEnable.value = Boolean(enabled)
 }
+
+async function syncMouseWheelSpeed(activeSession: number) {
+  const speed = await Camera.getMouseWheelSpeed()
+  if (activeSession !== session) return
+  if (typeof speed === 'number' && Number.isFinite(speed)) {
+    mouseWheelSpeed.value = speed
+    appliedWheelSpeed.value = speed
+  }
+}
+
+async function syncForceUseNearTranslationMode(activeSession: number) {
+  const forced = await Camera.isForceUseNearTranslationMode()
+  if (activeSession !== session) return
+  forceUseNearTranslationMode.value = Boolean(forced)
+}
+
+// 统一刷新三项操作器控制状态
+const handleRefreshAll = () => runAction(async activeSession => {
+  await Promise.all([
+    syncPawnEnable(activeSession),
+    syncMouseWheelSpeed(activeSession),
+    syncForceUseNearTranslationMode(activeSession),
+  ])
+  if (activeSession === session) setStatus('已同步当前操作器状态', 'info')
+})
+
+// 切换 Pawn 启用
+const handleChangePawnEnable = (val: string | number | boolean) => runAction(async activeSession => {
+  const target = Boolean(val)
+  try {
+    await Camera.setPawnEnable(target)
+  } catch (error) {
+    await syncPawnEnable(activeSession).catch(() => {
+      if (activeSession === session) pawnEnable.value = !target
+    })
+    throw error
+  }
+  await syncPawnEnable(activeSession)
+  if (activeSession !== session) return
+  setStatus(
+    pawnEnable.value ? '已启用操作器 Pawn，恢复键鼠交互' : '已禁用操作器 Pawn，当前不再响应键鼠操作',
+    pawnEnable.value ? 'success' : 'warning',
+  )
+})
 
 // 设置鼠标滚轮缩放速度
-const handleSetMouseWheelSpeed = async () => {
-  await Camera.setMouseWheelSpeed(mouseWheelSpeed.value)
-  await handleRefreshMouseWheelSpeed()
-}
-const handleRefreshMouseWheelSpeed = async () => {
-  mouseWheelSpeed.value = await Camera.getMouseWheelSpeed()
-}
+const applyMouseWheelSpeed = (speed: number) => runAction(async activeSession => {
+  if (!Number.isFinite(speed) || speed < 0.1) {
+    setStatus('速度倍率需不小于 0.1', 'warning')
+    return
+  }
+  mouseWheelSpeed.value = speed
+  await Camera.setMouseWheelSpeed(speed)
+  await syncMouseWheelSpeed(activeSession)
+  if (activeSession !== session) return
+  setStatus(`鼠标滚轮缩放速度已设为 ${mouseWheelSpeed.value.toFixed(2)}x`, 'success')
+})
+
+const handleSetMouseWheelSpeed = () => applyMouseWheelSpeed(mouseWheelSpeed.value)
 
 // 切换强制近距离平移模式
-const handleChangeForceUseNearTranslationMode = async (val: boolean) => {
-  await Camera.setForceUseNearTranslationMode(val)
-  await handleRefreshForceUseNearTranslationMode()
-}
-const handleRefreshForceUseNearTranslationMode = async () => {
-  forceUseNearTranslationMode.value = await Camera.isForceUseNearTranslationMode()
-}
+const handleChangeForceUseNearTranslationMode = (val: string | number | boolean) => runAction(async activeSession => {
+  const target = Boolean(val)
+  try {
+    await Camera.setForceUseNearTranslationMode(target)
+  } catch (error) {
+    await syncForceUseNearTranslationMode(activeSession).catch(() => {
+      if (activeSession === session) forceUseNearTranslationMode.value = !target
+    })
+    throw error
+  }
+  await syncForceUseNearTranslationMode(activeSession)
+  if (activeSession !== session) return
+  setStatus(
+    forceUseNearTranslationMode.value ? '已开启强制近距离平移模式' : '已恢复默认平移模式',
+    'success',
+  )
+})
 
-// 取当前相机位置作为圆心
-const handleUseCameraAsBoundCenter = async () => {
-  const info = await Camera.getCameraFlyInfoLLH()
-  if ('locationLLH' in info && isLLH(info.locationLLH)) boundCenterLLH.value = [...info.locationLLH]
-}
-// 设置水平圆形限制范围
-const handleSetBoundingSphere = async () => {
-  await Camera.setBoundingSphere(boundCenterLLH.value, boundRadius.value, boundCanIntersect.value)
-  await handleRefreshBoundingSphere()
-}
-// 关闭水平圆形限制
-const handleClearBoundingSphere = async () => {
-  await Camera.clearBoundingSphere()
-  await handleRefreshBoundingSphere()
-}
-// 获取水平圆形限制范围
-const handleRefreshBoundingSphere = async () => {
-  const bound = await Camera.getBoundingSphere()
-  if (!('centerLLH' in bound) || !isLLH(bound.centerLLH) ||
-      !('radius' in bound) || typeof bound.radius !== 'number' ||
-      !('canIntersect' in bound) || typeof bound.canIntersect !== 'boolean') return
-  boundCenterLLH.value = [...bound.centerLLH]
-  boundRadius.value = bound.radius
-  boundCanIntersect.value = bound.canIntersect
-}
+watch(ready, connected => {
+  session++
+  busy.value = false
+  if (!connected) {
+    appliedWheelSpeed.value = null
+    status.value = ''
+    return
+  }
+  void runAction(async activeSession => {
+    await Promise.all([
+      syncPawnEnable(activeSession),
+      syncMouseWheelSpeed(activeSession),
+      syncForceUseNearTranslationMode(activeSession),
+    ])
+  })
+}, { immediate: true })
 
-// 初始化时拉取当前状态
-const getShareData = inject<(key: string) => unknown>('getShareData')!
-onMounted(() => {
-  if (!getShareData('viewerReady')) return
-  return Promise.all([
-    handleRefreshDisableBoundCheck(),
-    handleRefreshPawnEnable(),
-    handleRefreshMouseWheelSpeed(),
-    handleRefreshForceUseNearTranslationMode(),
-    handleRefreshBoundingSphere(),
-  ])
+onBeforeUnmount(() => {
+  session++
 })
 </script>
 
 <template>
-  <div class="camera-operator-setting-demo">
-    <div class="demo-header">
-      <h3>通用操作器设置</h3>
-      <div class="header-line"></div>
-    </div>
-
-    <div class="demo-content">
-      <!-- 边界检查 -->
-      <div class="control-section">
-        <h4>边界检查</h4>
-        <div class="form-row">
-          <div class="form-group">
-            <label>禁用边界检查</label>
-            <el-switch
-              v-model="disableBoundCheck"
-              active-color="#E1BB82"
-              inactive-color="rgba(255, 255, 255, 0.2)"
-              @change="handleChangeDisableBoundCheck"
-            ></el-switch>
-          </div>
-          <el-button @click="handleRefreshDisableBoundCheck" type="info" class="action-btn">
-            刷新
-          </el-button>
-        </div>
+  <div class="operator-control-demo">
+    <!-- Pawn 启用 -->
+    <section class="control-section">
+      <div class="section-head">
+        <h4>Pawn 启用</h4>
+        <el-button size="small" :disabled="!ready || busy" @click="handleRefreshAll">刷新全部</el-button>
       </div>
-
-      <!-- 水平圆形限制范围 -->
-      <div class="control-section">
-        <h4>水平圆形限制范围（禁用边界检查时不生效）</h4>
-        <div class="form-row">
-          <div class="form-group">
-            <label>圆心经度</label>
-            <el-input-number v-model="boundCenterLLH[0]" :precision="8" :step="0.0001" style="width: 180px;"></el-input-number>
-          </div>
-          <div class="form-group">
-            <label>圆心纬度</label>
-            <el-input-number v-model="boundCenterLLH[1]" :precision="8" :step="0.0001" style="width: 180px;"></el-input-number>
-          </div>
-          <div class="form-group">
-            <label>圆心高度(m)</label>
-            <el-input-number v-model="boundCenterLLH[2]" :precision="2" :step="1" style="width: 140px;"></el-input-number>
-          </div>
-          <el-button @click="handleUseCameraAsBoundCenter" type="info" class="action-btn">取当前相机位置</el-button>
+      <div class="switch-row">
+        <div class="switch-meta">
+          <label>启用当前操作器</label>
+          <p class="hint">关闭后将禁止鼠标和键盘操控当前相机 Pawn，再次开启恢复控制。</p>
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>半径(m，≤0关闭)</label>
-            <el-input-number v-model="boundRadius" :step="100" :precision="2" style="width: 140px;"></el-input-number>
-          </div>
-          <div class="form-group">
-            <label>越界滑到边界</label>
-            <el-switch v-model="boundCanIntersect" active-color="#E1BB82" inactive-color="rgba(255, 255, 255, 0.2)"></el-switch>
-          </div>
-          <el-button @click="handleSetBoundingSphere" type="primary" class="action-btn">设置</el-button>
-          <el-button @click="handleClearBoundingSphere" type="info" class="action-btn">清除</el-button>
-          <el-button @click="handleRefreshBoundingSphere" type="info" class="action-btn">刷新</el-button>
-        </div>
+        <el-switch
+          v-model="pawnEnable"
+          :disabled="!ready || busy"
+          active-text="已启用"
+          inactive-text="已禁用"
+          @change="handleChangePawnEnable"
+        />
       </div>
+    </section>
 
-      <!-- Pawn启用 -->
-      <div class="control-section">
-        <h4>Pawn启用</h4>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Pawn是否启用</label>
-            <el-switch
-              v-model="pawnEnable"
-              active-color="#E1BB82"
-              inactive-color="rgba(255, 255, 255, 0.2)"
-              @change="handleChangePawnEnable"
-            ></el-switch>
-          </div>
-          <el-button @click="handleRefreshPawnEnable" type="info" class="action-btn">
-            刷新
-          </el-button>
-        </div>
-      </div>
-
-      <!-- 鼠标滚轮缩放速度 -->
-      <div class="control-section">
+    <!-- 鼠标滚轮缩放速度 -->
+    <section class="control-section">
+      <div class="section-head">
         <h4>鼠标滚轮缩放速度</h4>
-        <div class="form-row">
-          <div class="form-group">
-            <label>速度倍率</label>
-            <el-input-number
-              v-model="mouseWheelSpeed"
-              :min="0.1"
-              :step="0.1"
-              :precision="2"
-              class="number-input"
-              style="width: 120px;"
-            ></el-input-number>
-          </div>
-          <el-button @click="handleSetMouseWheelSpeed" type="primary" class="action-btn">
-            设置
-          </el-button>
-          <el-button @click="handleRefreshMouseWheelSpeed" type="info" class="action-btn">
-            刷新
+        <span v-if="appliedWheelSpeed !== null" class="current-badge">
+          当前 {{ appliedWheelSpeed.toFixed(2) }}x
+        </span>
+      </div>
+      <p class="hint section-desc">设置滚轮缩放速度倍率（默认 1.0，值越大缩放越快）。</p>
+      <form class="speed-form" @submit.prevent="handleSetMouseWheelSpeed">
+        <div class="speed-row">
+          <el-input-number
+            v-model="mouseWheelSpeed"
+            :min="0.1"
+            :step="0.1"
+            :precision="2"
+            :disabled="!ready || busy"
+          />
+          <el-button native-type="submit" type="primary" :disabled="!ready || busy">
+            应用速度
           </el-button>
         </div>
-      </div>
+        <div class="preset-group">
+          <el-button
+            v-for="preset in speedPresets"
+            :key="preset"
+            size="small"
+            :type="appliedWheelSpeed !== null && Math.abs(appliedWheelSpeed - preset) < 1e-3 ? 'success' : 'default'"
+            :disabled="!ready || busy"
+            @click="applyMouseWheelSpeed(preset)"
+          >
+            {{ preset === 1.0 ? '1.0x（默认）' : `${preset}x` }}
+          </el-button>
+        </div>
+      </form>
+    </section>
 
-      <!-- 强制近距离平移模式 -->
-      <div class="control-section">
-        <h4>强制近距离平移模式</h4>
-        <div class="form-row">
-          <div class="form-group">
-            <label>是否强制开启</label>
-            <el-switch
-              v-model="forceUseNearTranslationMode"
-              active-color="#E1BB82"
-              inactive-color="rgba(255, 255, 255, 0.2)"
-              @change="handleChangeForceUseNearTranslationMode"
-            ></el-switch>
-          </div>
-          <el-button @click="handleRefreshForceUseNearTranslationMode" type="info" class="action-btn">
-            刷新
-          </el-button>
+    <!-- 强制近距离平移模式 -->
+    <section class="control-section">
+      <h4>强制近距离平移模式</h4>
+      <div class="switch-row">
+        <div class="switch-meta">
+          <label>是否强制开启</label>
+          <p class="hint">开启后平移始终按屏幕位移计算，垂直方向沿地表上方向。</p>
         </div>
+        <el-switch
+          v-model="forceUseNearTranslationMode"
+          :disabled="!ready || busy"
+          active-text="强制开启"
+          inactive-text="默认"
+          @change="handleChangeForceUseNearTranslationMode"
+        />
       </div>
-    </div>
+    </section>
+
+    <p v-if="status" class="status-panel feedback-bar" role="status">
+      <span :class="statusKind">{{ status }}</span>
+    </p>
   </div>
 </template>
 
-<style lang="scss" scoped>
-.camera-operator-setting-demo {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-}
-
-.demo-header {
-  margin-bottom: 24px;
-  text-align: center;
-
-  h3 {
-    color: #E1BB82;
-    font-family: "Source Han Serif CN";
-    font-size: 20px;
-    font-weight: bold;
-    margin-bottom: 12px;
-  }
-}
-
-.header-line {
-  height: 2px;
-  width: 120px;
-  margin: 0 auto;
-  background: linear-gradient(90deg, transparent, #E1BB82, transparent);
-}
-
-.demo-content {
+<style scoped>
+.operator-control-demo {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-.control-section {
-  background: rgba(225, 187, 130, 0.05);
-  border: 1px solid rgba(225, 187, 130, 0.2);
-  border-radius: 8px;
-  padding: 16px;
-
-  h4 {
-    color: #E1BB82;
-    font-family: "Source Han Sans CN";
-    font-size: 16px;
-    font-weight: 600;
-    margin-bottom: 12px;
-    display: flex;
-    align-items: center;
-
-    &::before {
-      content: '';
-      width: 4px;
-      height: 16px;
-      background: #E1BB82;
-      margin-right: 8px;
-      border-radius: 2px;
-    }
-  }
-}
-
-.form-row {
-  display: flex;
-  align-items: end;
   gap: 12px;
+}
+
+.operator-control-demo .control-section {
+  margin: 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.section-head h4 {
+  margin: 0;
+}
+
+.current-badge {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--panel-accent, #245cdb);
+  background: var(--panel-blue-light, #eaf3ff);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 10px;
 }
 
-.form-row + .form-row {
-  margin-top: 12px;
+.switch-meta {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 
-.form-group {
+.switch-meta label {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.section-desc {
+  margin-bottom: 10px;
+}
+
+.speed-form {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-
-  label {
-    color: #E1BB82;
-    font-family: "Source Han Sans CN";
-    font-size: 13px;
-    font-weight: 500;
-    margin-bottom: 6px;
-    white-space: nowrap;
-  }
+  gap: 8px;
 }
 
-.number-input {
-  width: 100%;
+.speed-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.action-btn {
-  min-width: 90px;
-  height: 36px;
-  font-family: "Source Han Sans CN";
-  font-weight: 500;
+.speed-row :deep(.el-input-number) {
+  flex: 1 1 140px;
+  min-width: 120px;
 }
 
-// Element Plus 样式覆盖
-:deep(.el-input-number) {
-  width: 100%;
-
-  .el-input__wrapper {
-    background-color: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(225, 187, 130, 0.3);
-
-    &:hover {
-      border-color: rgba(225, 187, 130, 0.6);
-    }
-
-    &.is-focus {
-      border-color: #E1BB82;
-      box-shadow: 0 0 0 2px rgba(225, 187, 130, 0.2);
-    }
-  }
+.preset-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-:deep(.el-input__inner) {
-  color: #ffffff;
-  font-family: "Source Han Sans CN";
+.preset-group :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
-:deep(.el-button) {
-  border-radius: 6px;
-  font-family: "Source Han Sans CN";
-  transition: all 0.3s ease;
-
-  &.el-button--primary {
-    background-color: rgba(225, 187, 130, 0.8);
-    border-color: #E1BB82;
-    color: #ffffff;
-
-    &:hover {
-      background-color: #E1BB82;
-      border-color: #E1BB82;
-      transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(225, 187, 130, 0.3);
-    }
-  }
-
-  &.el-button--info {
-    background-color: rgba(144, 147, 153, 0.8);
-
-    &:hover {
-      background-color: rgba(144, 147, 153, 1);
-      transform: translateY(-1px);
-    }
-  }
+.feedback-bar {
+  margin: 0;
+  font-size: 13px;
 }
 </style>

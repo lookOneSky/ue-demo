@@ -68,13 +68,22 @@ body { min-width: 280px; }
 .studio-card-head h2 svg { width: 18px; height: 18px; color: var(--blue); }
 .studio-actions { display: flex; align-items: center; gap: 2px; }
 .studio-tool.square { padding: 6px; }
-.scene-surface { flex: 1; min-height: 0; position: relative; }
+.scene-slot { position: relative; min-width: 0; min-height: 0; height: clamp(400px, 48vh, 590px); }
+.scene-slot > .scene-card:not(.enlarged) { height: 100%; }
+.scene-surface { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.scene-surface:fullscreen,
+.scene-surface:-webkit-full-screen { width: 100vw; height: 100vh; background: #000; aspect-ratio: auto; }
 .scene-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; min-height: 33px; padding: 3px 15px; font-size: 11px; color: var(--muted); }
 .scene-foot span:first-child { display: flex; align-items: center; gap: 7px; }
 .scene-foot span:last-child { font-family: var(--mono); }
 .demo-panel-content { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; scrollbar-width: thin; scrollbar-color: #b7c8e0 transparent; }
 .studio-output { margin-top: 18px; min-width: 0; }
 .studio-card.enlarged { position: fixed; inset: max(12px,3vh) max(12px,3vw); z-index: 100; height: auto; box-shadow: 0 0 0 110vmax #102441c9; }
+.studio-card.scene-card.enlarged.floating { inset: auto; z-index: 110; box-shadow: 0 20px 54px #0e24444a, 0 4px 16px #0e244424, 0 0 0 1px #172e4c1a; }
+.studio-card.scene-card.enlarged.maximized { inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 120; border: 0; border-radius: 0; box-shadow: none; }
+.studio-card.scene-card.enlarged.maximized > .scene-foot { display: none; }
+.studio-card.scene-card.interacting { user-select: none; }
+.studio-card.scene-card.interacting .scene-surface { pointer-events: none; }
 body:has(.api-workbench.has-expanded) { overflow: hidden; }
 .drawer-backdrop { position: fixed; inset: var(--header-height) 0 0; z-index: 60; border: 0; background: #12274866; }
 @media (max-width: 1100px) {
@@ -110,6 +119,7 @@ body:has(.api-workbench.has-expanded) { overflow: hidden; }
   .studio-title { margin-top: 12px; }
   .studio-crumb { gap: 5px; }
   .studio-card { height: auto; }
+  .scene-slot { height: auto; }
   .scene-surface { flex: none; aspect-ratio: 16/9; }
   .studio-card.enlarged .scene-surface { flex: 1; aspect-ratio: auto; }
   .studio-card-head { min-height: 45px; padding-inline: 13px; }
