@@ -76,10 +76,9 @@ if (viewer.ready) await onConnect()
 
 打开 <http://127.0.0.1:8088/>。等待原游戏加载封面消失、工作台显示「UE Wasm 通讯已连接」。在「相机控制」把接口方法选为「读取相机信息」，点击「运行示例」，确认输出有 UE 业务回包。输入框可编辑，点击游戏视口后操作游戏。预览窗口按 Ctrl+C 停止。
 
-安装器默认读取 `dist-wasm/`。重新开发 Web 后，先自行生成新资产，再安装到需要更新的 UE 包：
+`接入UE-Wasm.bat` 默认会先执行 `npm run build:wasm` 生成最新 `dist-wasm/` 资产，再安装到目标 UE 包（传 `--check`、`--uninstall` 或 `--help` 时自动跳过构建）。也可以直接调用 Python 安装器复用已有资产：
 
 ```powershell
-npm run build:wasm
 .\PackWasm\接入UE-Wasm.bat
 ```
 

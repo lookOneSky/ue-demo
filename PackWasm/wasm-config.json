@@ -1,5 +1,5 @@
 {
-  "packageDir": "I:/CodeAll/DasNanNing/Saved/PackagedBuilds/WasmDebug/20261126184717",
+  "packageDir": "I:/CodeAll/DasNanNing/WebPack/Dst",
   "assets": "../dist-wasm",
   "entry": "index.html",
   "canvasSelector": "#canvas",
