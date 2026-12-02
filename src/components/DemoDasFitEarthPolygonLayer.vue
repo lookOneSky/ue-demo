@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { requestUE } from '../utils/demoRpc.js'
-import { onViewerSessionLeave } from '../utils/onViewerSessionLeave'
-import { ref } from 'vue'
-import { DasPointEditTool } from './lib/Tool/DasPointEditTool.js'
+import { computed, inject, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { DasFitEarthPolygonLayer } from './lib/Layer/DasFitEarthPolygonLayer.js'
+import { DasGroupLayer } from './lib/Layer/DasGroupLayer.js'
+import { DasPointEditTool } from './lib/Tool/DasPointEditTool.js'
+import { isUESuccess, requestUE } from '../utils/demoRpc.js'
+import ColorPicker from './ColorPicker.vue'
 
 // 示例点集：金顶铜象保护范围 [经度, 纬度, 高度]
 const SAMPLE_POINTS = [
@@ -54,332 +55,362 @@ const SAMPLE_POINTS = [
   [103.33718663961, 29.5230498394646, 3036.6212129594587],
   [103.337182761295, 29.523069708219086, 3036.5312099468365],
   [103.33716894405, 29.523067858511098, 3036.587834356846],
-  [103.337151896034, 29.523159878842304, 3035.0542068477885]
+  [103.337151896034, 29.523159878842304, 3035.0542068477885],
 ]
 
-// 工具状态
-const isToolActive = ref(false)
-
-// 图层状态
-const layerVisible = ref(true)
-const currentLayerId = ref('')
-const currentLayer = ref<any>(null)
-
-// 图层参数
-const layerParams = ref({
-  name: '贴地多边形',
-  color: [0.018, 0.16, 0.095, 1],   // 颜色 RGBA，范围0-1
-  fitEarth: true,                   // 是否贴地
-  fitEarthHeight: 20000.0,          // 贴地高度，单位米
-  breathGlow: true,                 // 是否呼吸发光
-  glowMin: 1.0,                     // 呼吸最暗强度，1为不发光
-  glowMax: 50.0,                    // 呼吸最亮强度，大于1才有Bloom辉光
-  breathSpeed: 0.5                  // 呼吸频率，单位Hz
-})
-
-// 组装图层全量参数（不含点位）
-const buildLayerConfig = () => ({
-  name: layerParams.value.name,
-  color: layerParams.value.color,
-  fitEarth: layerParams.value.fitEarth,
-  fitEarthHeight: layerParams.value.fitEarthHeight,
-  breathGlow: layerParams.value.breathGlow,
-  glowMin: layerParams.value.glowMin,
-  glowMax: layerParams.value.glowMax,
-  breathSpeed: layerParams.value.breathSpeed
-})
-
-// 记录新建的图层
-const setCurrentLayer = (layer: any) => {
-  currentLayer.value = layer
-  currentLayerId.value = layer.id
-  layerVisible.value = true
+interface FitEarthPolygonStyle {
+  name: string
+  color: [number, number, number, number]
+  fitEarth: boolean
+  fitEarthHeight: number
+  breathGlow: boolean
+  glowMin: number
+  glowMax: number
+  breathSpeed: number
 }
 
-// 启动工具（绘制新点）
-const startTool = async () => {
-  await requestUE(DasPointEditTool.className, 'setToCurrent')
-  isToolActive.value = true
-}
-
-// 停止工具
-const stopTool = async () => {
-  await requestUE(DasPointEditTool.className, 'finishTool')
-  isToolActive.value = false
-}
-
-// 创建图层（点位取自工具）
-const createLayer = async () => {
-  const points = await DasPointEditTool.getPointsLLH()
-  if (isToolActive.value) await stopTool()
-  const param = { ...buildLayerConfig(), points }
-  const result = await DasFitEarthPolygonLayer.createInstance({ param })
-  if (result?.id) {
-    setCurrentLayer(result)
+function createLayerStyle(source: Partial<FitEarthPolygonStyle> = {}): FitEarthPolygonStyle {
+  const color = Array.isArray(source.color) && source.color.length >= 4
+    ? source.color
+    : [0.018, 0.16, 0.095, 1]
+  return {
+    name: source.name ?? '贴地多边形',
+    color: [color[0], color[1], color[2], color[3]],
+    fitEarth: source.fitEarth ?? true,
+    fitEarthHeight: source.fitEarthHeight ?? 20000.0,
+    breathGlow: source.breathGlow ?? true,
+    glowMin: source.glowMin ?? 1.0,
+    glowMax: source.glowMax ?? 50.0,
+    breathSpeed: source.breathSpeed ?? 0.5,
   }
 }
 
-// 用内置示例点集创建图层
-const createSampleLayer = async () => {
-  await requestUE(DasPointEditTool.className, 'finishTool')
-  isToolActive.value = false
-  const param = { ...buildLayerConfig(), points: SAMPLE_POINTS }
-  const result = await DasFitEarthPolygonLayer.createInstance({ param: param })
-  if (result?.id) {
-    setCurrentLayer(result)
-    await result.flyToThis()
+const getShareData = inject<(key: string) => unknown>('getShareData')!
+const setShareData = inject<(key: string, value: unknown) => void>('setShareData')!
+const ready = computed(() => Boolean(getShareData('viewerReady')))
+const lastLayerId = computed({
+  get: () => (getShareData('lastFitEarthPolygonLayerId') as string | undefined) || '',
+  set: (id: string) => setShareData('lastFitEarthPolygonLayerId', id),
+})
+const savedDrafts = getShareData('fitEarthPolygonLayerDrafts') as Map<string, FitEarthPolygonStyle> | undefined
+const drafts = savedDrafts ?? reactive(new Map<string, FitEarthPolygonStyle>())
+if (!savedDrafts) setShareData('fitEarthPolygonLayerDrafts', drafts)
+
+const style = ref<FitEarthPolygonStyle>(createLayerStyle())
+const layers = shallowRef<DasFitEarthPolygonLayer[]>([])
+const currentLayer = computed(() => layers.value.find(layer => layer.id === lastLayerId.value))
+const editing = ref(false)
+const editingLayerId = ref('')
+const busy = ref(false)
+const status = ref('')
+let revision = 0
+
+async function run(operation: () => unknown) {
+  if (!ready.value) return
+  status.value = ''
+  try {
+    await operation()
+  } catch (error) {
+    status.value = error instanceof Error ? error.message : String(error)
   }
 }
 
-// 编辑图层（把图层点位载回工具）
-const editLayer = async () => {
-  if (!currentLayer.value) return
-  await requestUE(DasPointEditTool.className, 'editLayer', { layer: currentLayer.value.writeObjectInfo() })
-  await requestUE(DasPointEditTool.className, 'setToCurrent')
-  isToolActive.value = true
+function buildLayerConfig(source = style.value): FitEarthPolygonStyle {
+  return createLayerStyle(source)
 }
 
-// 复制当前图层（顶点与属性取自当前图层）
-const copyLayer = async () => {
-  if (!currentLayer.value) return
-  const all = await currentLayer.value.getAll()
-  await DasFitEarthPolygonLayer.createInstance({ param: all })
+watch(currentLayer, layer => {
+  if (!layer) {
+    style.value = createLayerStyle()
+    return
+  }
+  if (!drafts.has(layer.id)) drafts.set(layer.id, createLayerStyle())
+  style.value = drafts.get(layer.id)!
+}, { flush: 'sync' })
+
+async function finishEditingIfActive(request: number) {
+  if (!editing.value) return true
+  await requestUE(DasPointEditTool.className, 'finishTool')
+  if (request !== revision) return false
+  editing.value = false
+  editingLayerId.value = ''
+  return true
 }
 
-// 定位图层
-const locateLayer = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.flyToThis()
+async function createLayer() {
+  const request = ++revision
+  busy.value = true
+  try {
+    if (!await finishEditingIfActive(request)) return
+    const param = buildLayerConfig()
+    const layer = await DasFitEarthPolygonLayer.createInstance({ param })
+    if (!layer?.id) throw new Error('UE 未返回新建的贴地多边形图层 ID。')
+    drafts.set(layer.id, createLayerStyle(param))
+    if (request !== revision) return
+    layers.value = [...layers.value.filter(item => item.id !== layer.id), layer]
+    lastLayerId.value = layer.id
+    status.value = `已创建贴地多边形图层 ${layer.id}，点击“编辑点位”可在视口中添加或修改顶点。`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-// 显隐图层
-const toggleLayerVisibility = async () => {
-  if (!currentLayer.value) return
-  const visible = !layerVisible.value
-  await requestUE(currentLayer.value.className, 'setVisible', { id: currentLayer.value.id, visible })
-  layerVisible.value = visible
+async function createSampleLayer() {
+  const request = ++revision
+  busy.value = true
+  try {
+    if (!await finishEditingIfActive(request)) return
+    const config = buildLayerConfig()
+    const layer = await DasFitEarthPolygonLayer.createInstance({
+      param: { ...config, points: SAMPLE_POINTS },
+    })
+    if (!layer?.id) throw new Error('UE 未返回示例贴地多边形图层 ID。')
+    drafts.set(layer.id, createLayerStyle(config))
+    if (request !== revision) return
+    layers.value = [...layers.value.filter(item => item.id !== layer.id), layer]
+    lastLayerId.value = layer.id
+    await layer.flyToThis()
+    if (request !== revision) return
+    status.value = `已使用示例数据创建贴地多边形图层 ${layer.id}，可点击“编辑点位”继续调整顶点。`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-// 删除图层
-const deleteLayer = async () => {
-  if (!currentLayer.value) return
-  if (isToolActive.value) await stopTool()
-  await requestUE(currentLayer.value.className, 'removeInstance', { id: currentLayer.value.id })
-  currentLayerId.value = ''
-  currentLayer.value = null
+async function startEditPoints() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    await requestUE(DasPointEditTool.className, 'editLayer', { layer: layer.writeObjectInfo() })
+    await requestUE(DasPointEditTool.className, 'setToCurrent')
+    if (request !== revision) return
+    editing.value = true
+    editingLayerId.value = layer.id
+    status.value = `正在编辑图层 ${layer.id} 的点位，请在视口中点击添加或调整顶点。`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-// 读取图层属性并回填表单
-const loadFromLayer = async () => {
-  if (!currentLayer.value) return
-  const all = await currentLayer.value.getAll()
-  if (all.color) layerParams.value.color = all.color
-  if (all.fitEarth !== undefined) layerParams.value.fitEarth = all.fitEarth
-  if (all.fitEarthHeight !== undefined) layerParams.value.fitEarthHeight = all.fitEarthHeight
-  if (all.breathGlow !== undefined) layerParams.value.breathGlow = all.breathGlow
-  if (all.glowMin !== undefined) layerParams.value.glowMin = all.glowMin
-  if (all.glowMax !== undefined) layerParams.value.glowMax = all.glowMax
-  if (all.breathSpeed !== undefined) layerParams.value.breathSpeed = all.breathSpeed
+async function stopEditPoints() {
+  const request = ++revision
+  busy.value = true
+  try {
+    await requestUE(DasPointEditTool.className, 'finishTool')
+    if (request !== revision) return
+    editing.value = false
+    editingLayerId.value = ''
+    status.value = '已停止点位编辑。'
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-// 更新颜色
-const updateColor = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setColor(layerParams.value.color)
+function toggleEditPoints() {
+  return editing.value ? stopEditPoints() : startEditPoints()
 }
 
-// 更新是否贴地
-const updateFitEarth = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setFitEarth(layerParams.value.fitEarth)
+async function refreshLayers() {
+  const request = ++revision
+  busy.value = true
+  try {
+    const root = await DasGroupLayer.getRoot() as DasGroupLayer | null
+    if (request !== revision || !root?.id) return
+    const children = await root.getAllLayer()
+    if (request !== revision) return
+    const found: Array<DasFitEarthPolygonLayer | null> = await Promise.all(children.map(async (child: any) => {
+      if (child.getClassName() !== 'DasFitEarthPolygonLayer' && await child.requestClassName() !== 'DasFitEarthPolygonLayer') return null
+      const layer = new DasFitEarthPolygonLayer()
+      layer.id = child.id
+      return layer
+    }))
+    if (request !== revision) return
+    layers.value = found.filter((item): item is DasFitEarthPolygonLayer => Boolean(item))
+    if (editing.value && !layers.value.some(item => item.id === editingLayerId.value)) {
+      await requestUE(DasPointEditTool.className, 'finishTool').catch(() => {})
+      if (request !== revision) return
+      editing.value = false
+      editingLayerId.value = ''
+    }
+    if (!currentLayer.value) lastLayerId.value = layers.value[0]?.id || ''
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-// 更新贴地高度
-const updateFitEarthHeight = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setFitEarthHeight(layerParams.value.fitEarthHeight)
+async function handleLayerChange() {
+  if (!editing.value) return
+  await stopEditPoints()
 }
 
-// 更新呼吸发光
-const updateBreathGlow = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setBreathGlow(
-    layerParams.value.breathGlow,
-    layerParams.value.glowMin,
-    layerParams.value.glowMax,
-    layerParams.value.breathSpeed
-  )
+async function copyLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    if (!await finishEditingIfActive(request)) return
+    const all = await layer.getAll() as Record<string, any>
+    if (request !== revision) return
+    const copied = await DasFitEarthPolygonLayer.createInstance({ param: all })
+    if (!copied?.id) throw new Error('UE 复制贴地多边形图层失败。')
+    drafts.set(copied.id, createLayerStyle({ ...all, name: style.value.name }))
+    if (request !== revision) return
+    layers.value = [...layers.value.filter(item => item.id !== copied.id), copied]
+    lastLayerId.value = copied.id
+    status.value = `已复制生成贴地多边形图层 ${copied.id}`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-// 批量更新图层属性
-const updateAll = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.updateAll(buildLayerConfig())
+async function loadFromLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    const all = await layer.getAll() as Partial<FitEarthPolygonStyle>
+    if (request !== revision || currentLayer.value !== layer) return
+    const next = createLayerStyle({ ...style.value, ...all })
+    drafts.set(layer.id, next)
+    style.value = drafts.get(layer.id)!
+    status.value = `已读取图层 ${layer.id} 的属性。`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
-onViewerSessionLeave(() => {
-  if (isToolActive.value) return requestUE(DasPointEditTool.className, 'finishTool')
+
+async function deleteLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    if (!await finishEditingIfActive(request)) return
+    if (!isUESuccess(await layer.removeInstance(undefined))) throw new Error('UE 删除贴地多边形图层失败。')
+    drafts.delete(layer.id)
+    if (request !== revision) return
+    layers.value = layers.value.filter(item => item.id !== layer.id)
+    lastLayerId.value = layers.value[0]?.id || ''
+    status.value = `已删除贴地多边形图层 ${layer.id}`
+  } finally {
+    if (request === revision) busy.value = false
+  }
+}
+
+function locateLayer() {
+  return currentLayer.value?.flyToThis()
+}
+
+function showLayer(visible: boolean) {
+  return currentLayer.value?.setVisible(visible)
+}
+
+const apply = {
+  name: () => currentLayer.value?.setName(style.value.name),
+  color: () => currentLayer.value?.setColor([...style.value.color]),
+  fitEarth: () => currentLayer.value?.setFitEarth(style.value.fitEarth),
+  fitEarthHeight: () => currentLayer.value?.setFitEarthHeight(style.value.fitEarthHeight),
+  breathGlow: () => currentLayer.value?.setBreathGlow(
+    style.value.breathGlow,
+    style.value.glowMin,
+    style.value.glowMax,
+    style.value.breathSpeed
+  ),
+  all: () => currentLayer.value?.updateAll(buildLayerConfig()),
+}
+
+watch(ready, connected => {
+  if (connected) {
+    void run(refreshLayers)
+  } else {
+    revision++
+    layers.value = []
+    editing.value = false
+    editingLayerId.value = ''
+    busy.value = false
+  }
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  revision++
+  if (editing.value && ready.value) {
+    void requestUE(DasPointEditTool.className, 'finishTool').catch(console.error)
+  }
 })
 </script>
 
 <template>
   <div>
-    <div class="title">贴地多边形图层控制</div>
-    <div class="split_line"></div>
+    <section class="control-section">
+      <h4>创建与选择图层</h4>
+      <el-select v-if="layers.length" v-model="lastLayerId" :disabled="busy" aria-label="选择贴地多边形图层"
+        @change="run(handleLayerChange)">
+        <el-option v-for="layer in layers" :key="layer.id" :label="String(layer.id)" :value="layer.id" />
+      </el-select>
+      <p v-else class="hint">{{ !ready ? '连接 UE 后可创建或查看场景中的贴地多边形图层。' :
+        busy ? '正在读取贴地多边形图层…' : '当前没有贴地多边形图层。先点击“创建图层”，再点击“编辑点位”在视口中绘制或调整顶点。' }}</p>
+      <el-button type="primary" :disabled="!ready || busy" @click="run(createLayer)">创建图层</el-button>
+      <el-button :disabled="!ready || busy" @click="run(createSampleLayer)">示例数据创建</el-button>
+      <el-button :disabled="!ready || busy" @click="run(refreshLayers)">刷新图层</el-button>
+    </section>
 
-    <!-- 工具控制 -->
-    <div class="control-group">
-      <el-button
-        :type="isToolActive ? 'danger' : 'primary'"
-        @click="isToolActive ? stopTool() : startTool()"
-        style="margin: 10px;">
-        {{ isToolActive ? '停止工具' : '启动工具' }}
-      </el-button>
+    <section class="control-section">
+      <h4>点位编辑与图层操作</h4>
+      <p class="hint">使用 DasPointEditTool 在视口中点击添加、拖动或删除当前图层的顶点。</p>
+      <el-button :type="editing ? 'warning' : 'primary'" :disabled="!ready || busy || (!currentLayer && !editing)"
+        @click="run(toggleEditPoints)">{{ editing ? '停止编辑' : '编辑点位' }}</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(locateLayer)">定位</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(copyLayer)">复制图层</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(loadFromLayer)">读取属性</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(() => showLayer(true))">显示</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(() => showLayer(false))">隐藏</el-button>
+      <el-button :disabled="!currentLayer || busy" type="danger" @click="run(deleteLayer)">删除图层</el-button>
+    </section>
 
-      <el-button type="success" @click="createLayer" style="margin: 10px;">
-        创建图层
-      </el-button>
+    <p v-if="status" class="status-panel" role="status">{{ status }}</p>
 
-      <el-button type="success" plain @click="createSampleLayer" style="margin: 10px;">
-        示例数据创建
-      </el-button>
-
-      <el-button type="warning" @click="editLayer" :disabled="!currentLayer" style="margin: 10px;">
-        编辑图层
-      </el-button>
-    </div>
-
-    <!-- 图层操作 -->
-    <div class="layer-control-group">
-      <el-button type="primary" @click="locateLayer" :disabled="!currentLayer" style="margin: 10px;">
-        定位图层
-      </el-button>
-
-      <el-button type="info" @click="copyLayer" :disabled="!currentLayer" style="margin: 10px;">
-        复制图层
-      </el-button>
-
-      <el-button type="info" plain @click="loadFromLayer" :disabled="!currentLayer" style="margin: 10px;">
-        读取属性
-      </el-button>
-
-      <el-button
-        :type="layerVisible ? 'warning' : 'success'"
-        @click="toggleLayerVisibility"
-        :disabled="!currentLayer"
-        style="margin: 10px;">
-        {{ layerVisible ? '隐藏图层' : '显示图层' }}
-      </el-button>
-
-      <el-button type="danger" @click="deleteLayer" :disabled="!currentLayer" style="margin: 10px;">
-        删除图层
-      </el-button>
-    </div>
-
-    <!-- 图层属性 -->
-    <div class="params-group">
-      <h4 style="color: #E1BB82; margin: 10px 0; font-size: 14px; border-bottom: 1px solid rgba(225,187,130,0.4); padding-bottom: 5px;">图层属性</h4>
-
-      <el-form-item label="图层名称" class="ruihua">
-        <el-input v-model="layerParams.name" style="width: 220px;" placeholder="创建时生效" />
+    <el-form class="control-section" :disabled="!currentLayer || busy">
+      <h4>图层属性</h4>
+      <el-form-item label="图层名称">
+        <el-input v-model="style.name" class="name-input" placeholder="输入图层名称" />
+        <el-button @click="run(apply.name)">应用名称</el-button>
       </el-form-item>
-
-      <el-form-item label="颜色 RGBA" class="ruihua">
-        <div style="display: flex; align-items: center;">
-          <el-input-number v-model="layerParams.color[0]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 4px;" :controls="false" placeholder="R" />
-          <el-input-number v-model="layerParams.color[1]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 4px;" :controls="false" placeholder="G" />
-          <el-input-number v-model="layerParams.color[2]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 4px;" :controls="false" placeholder="B" />
-          <el-input-number v-model="layerParams.color[3]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 8px;" :controls="false" placeholder="A" />
-          <el-button size="small" @click="updateColor" :disabled="!currentLayer">应用</el-button>
-        </div>
+      <el-form-item label="颜色 RGBA">
+        <ColorPicker v-model="style.color" format="tuple" aria-label="图层颜色" @change="run(apply.color)" />
       </el-form-item>
-
-      <el-form-item label="是否贴地" class="ruihua">
-        <el-switch
-          v-model="layerParams.fitEarth"
-          active-text="开启"
-          inactive-text="关闭"
-          active-color="#E1BB82"
-          style="margin-left: 15px;"
-          @change="updateFitEarth" />
+      <el-form-item label="是否贴地">
+        <el-switch v-model="style.fitEarth" @change="run(apply.fitEarth)" />
       </el-form-item>
-
-      <el-form-item label="贴地高度(m)" class="ruihua">
-        <el-input-number
-          v-model="layerParams.fitEarthHeight"
-          :min="1"
-          :max="100000"
-          :step="1000"
-          style="width: 150px;"
-          @change="updateFitEarthHeight" />
+      <el-form-item label="贴地高度(m)">
+        <el-input-number v-model="style.fitEarthHeight" :step="100"
+          @change="run(apply.fitEarthHeight)" />
       </el-form-item>
-
-      <el-form-item label="呼吸发光" class="ruihua">
-        <el-switch
-          v-model="layerParams.breathGlow"
-          active-text="开启"
-          inactive-text="关闭"
-          active-color="#E1BB82"
-          style="margin-left: 15px;"
-          @change="updateBreathGlow" />
+      <el-form-item label="呼吸发光">
+        <el-switch v-model="style.breathGlow" @change="run(apply.breathGlow)" />
       </el-form-item>
-
-      <el-form-item label="最暗强度" class="ruihua" v-if="layerParams.breathGlow">
-        <el-input-number
-          v-model="layerParams.glowMin"
-          :min="1"
-          :max="100"
-          :step="0.5"
-          style="width: 150px;"
-          @change="updateBreathGlow" />
-      </el-form-item>
-
-      <el-form-item label="最亮强度" class="ruihua" v-if="layerParams.breathGlow">
-        <el-input-number
-          v-model="layerParams.glowMax"
-          :min="1"
-          :max="100"
-          :step="1"
-          style="width: 150px;"
-          @change="updateBreathGlow" />
-      </el-form-item>
-
-      <el-form-item label="呼吸频率(Hz)" class="ruihua" v-if="layerParams.breathGlow">
-        <el-input-number
-          v-model="layerParams.breathSpeed"
-          :min="0.1"
-          :max="10"
-          :step="0.1"
-          style="width: 150px;"
-          @change="updateBreathGlow" />
-      </el-form-item>
-
-      <div style="margin: 10px 0 0 15px;">
-        <el-button type="primary" @click="updateAll" :disabled="!currentLayer">批量更新图层</el-button>
-      </div>
-    </div>
-
-    <!-- 状态提示 -->
-    <div class="status-panel" :class="{ active: isToolActive }">
-      <p>工具状态: {{ isToolActive ? '已激活，在场景中点击绘制点' : '未激活' }}</p>
-      <p v-if="currentLayerId">图层 ID: {{ currentLayerId }}</p>
-    </div>
+      <template v-if="style.breathGlow">
+        <el-form-item label="最暗强度">
+          <el-input-number v-model="style.glowMin" :step="0.5"
+            @change="run(apply.breathGlow)" />
+        </el-form-item>
+        <el-form-item label="最亮强度">
+          <el-input-number v-model="style.glowMax" :step="1"
+            @change="run(apply.breathGlow)" />
+        </el-form-item>
+        <el-form-item label="呼吸频率(Hz)">
+          <el-input-number v-model="style.breathSpeed" :step="0.1"
+            @change="run(apply.breathGlow)" />
+        </el-form-item>
+      </template>
+      <el-button @click="run(apply.all)">批量应用图层样式</el-button>
+    </el-form>
   </div>
 </template>
 
-<style lang="scss" scoped>
-.control-group, .layer-control-group, .params-group {
-  margin: 15px 0;
-}
-
-.status-panel {
-  padding: 10px;
-  margin: 10px;
-  border-radius: 5px;
-  background: rgba(225, 187, 130, 0.1);
-  color: #e1bb82;
-
-  &.active {
-    background: rgba(225, 187, 130, 0.2);
-  }
-}
+<style scoped>
+.name-input { width: 180px; }
 </style>

@@ -3,6 +3,8 @@ import { requestUE } from '../utils/demoRpc.js'
 import { onViewerSessionLeave } from '../utils/onViewerSessionLeave'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { DasToolSelectFitPolygon } from './lib/Tool/DasToolSelectFitPolygon.js'
+import ColorPicker from './ColorPicker.vue'
+import type { ColorObject } from '../utils/color.js'
 
 // 工具状态
 const isToolActive = ref(false)
@@ -26,13 +28,13 @@ const selectShowStateOptions = [
 
 // 轮廓线设置
 const outlineSettings = ref({
-  color: '#00FF00', // 绿色
+  color: { r: 0, g: 1, b: 0, a: 1 } as ColorObject, // 绿色
   width: 3
 })
 
 // 高亮设置
 const highlightSettings = ref({
-  color: '#FFFF00' // 黄色
+  color: { r: 1, g: 1, b: 0, a: 1 } as ColorObject // 黄色
 })
 
 // 选中结果信息
@@ -113,48 +115,10 @@ const getCurrentShowState = async () => {
   }
 }
 
-// 颜色转换函数
-const hexToRGBA = (colorValue: string) => {
-  // 如果是 RGBA 格式
-  if (colorValue.startsWith('rgba(')) {
-    const color1 = colorValue.replace('rgba(', '').replace(')', '').split(',')
-    return {
-      r: parseInt(color1[0]) * 1.0 / 255,
-      g: parseInt(color1[1]) * 1.0 / 255,
-      b: parseInt(color1[2]) * 1.0 / 255,
-      a: parseFloat(color1[3])
-    }
-  }
-
-  // 如果是十六进制格式
-  let result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$/i.exec(colorValue)
-  if (result) {
-    return {
-      r: parseInt(result[1], 16) / 255,
-      g: parseInt(result[2], 16) / 255,
-      b: parseInt(result[3], 16) / 255,
-      a: result[4] ? parseInt(result[4], 16) / 255 : 1.0
-    }
-  }
-
-  result = /^#?([a-f\d])([a-f\d])([a-f\d])([a-f\d])?$/i.exec(colorValue)
-  if (result) {
-    return {
-      r: parseInt(result[1] + result[1], 16) / 255,
-      g: parseInt(result[2] + result[2], 16) / 255,
-      b: parseInt(result[3] + result[3], 16) / 255,
-      a: result[4] ? parseInt(result[4] + result[4], 16) / 255 : 1.0
-    }
-  }
-
-  return { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
-}
-
 // 设置轮廓线颜色
 const setOutlineColor = async () => {
   try {
-    const color = hexToRGBA(outlineSettings.value.color)
-    await DasToolSelectFitPolygon.setOutLineColor(color)
+    await DasToolSelectFitPolygon.setOutLineColor({ ...outlineSettings.value.color })
     console.log('轮廓线颜色已设置完成')
   } catch (error) {
     console.error('设置轮廓线颜色失败:', error)
@@ -174,8 +138,7 @@ const setOutlineWidth = async () => {
 // 设置高亮颜色
 const setHighlightColor = async () => {
   try {
-    const color = hexToRGBA(highlightSettings.value.color)
-    await DasToolSelectFitPolygon.setHightLightColor(color)
+    await DasToolSelectFitPolygon.setHightLightColor({ ...highlightSettings.value.color })
     console.log('高亮颜色已设置完成')
   } catch (error) {
     console.error('设置高亮颜色失败:', error)
@@ -297,15 +260,12 @@ onViewerSessionLeave(() => {
       </div>
       <div class="settings-content">
         <el-form-item label="轮廓线颜色" class="ruihua">
-          <div style="display: flex; align-items: center;">
-            <el-color-picker
-              v-model="outlineSettings.color"
-              show-alpha
-              size="large"
-              @change="setOutlineColor">
-            </el-color-picker>
-            <span style="margin-left: 10px; color: #ffffff; font-size: 12px;">{{ outlineSettings.color }}</span>
-          </div>
+          <ColorPicker
+            v-model="outlineSettings.color"
+            format="object"
+            size="large"
+            aria-label="轮廓线颜色"
+            @change="setOutlineColor" />
         </el-form-item>
 
         <el-form-item label="轮廓线宽度" class="ruihua">
@@ -329,15 +289,12 @@ onViewerSessionLeave(() => {
       </div>
       <div class="settings-content">
         <el-form-item label="高亮颜色" class="ruihua">
-          <div style="display: flex; align-items: center;">
-            <el-color-picker
-              v-model="highlightSettings.color"
-              show-alpha
-              size="large"
-              @change="setHighlightColor">
-            </el-color-picker>
-            <span style="margin-left: 10px; color: #ffffff; font-size: 12px;">{{ highlightSettings.color }}</span>
-          </div>
+          <ColorPicker
+            v-model="highlightSettings.color"
+            format="object"
+            size="large"
+            aria-label="高亮颜色"
+            @change="setHighlightColor" />
         </el-form-item>
       </div>
     </div>

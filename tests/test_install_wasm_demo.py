@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 
 
-SPEC = importlib.util.spec_from_file_location("install_wasm_demo", Path(__file__).resolve().parents[1] / "scripts" / "install-wasm-demo.py")
+SPEC = importlib.util.spec_from_file_location("install_wasm_demo", Path(__file__).resolve().parents[1] / "PackWasm" / "install-wasm-demo.py")
 INSTALLER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INSTALLER)
 
@@ -215,6 +215,49 @@ class WasmInstallTests(unittest.TestCase):
         with self.assertRaisesRegex(INSTALLER.InstallError, "链接"):
             self.install()
         self.assertEqual(list(external.iterdir()), [])
+
+    def test_cli_reads_json_config_by_flag_positional_and_default(self):
+        config_dir = self.root / "cfg"
+        config_dir.mkdir()
+        adapter = config_dir / "custom-adapter.js"
+        adapter.write_bytes(b"export function installDasWasmAdapter() {}")
+        config_path = config_dir / "wasm-config.json"
+        config_path.write_text(json.dumps({
+            "packageDir": "../UE",
+            "assets": "../assets",
+            "entry": "index.html",
+            "canvasSelector": "#ue-canvas",
+            "adapter": "./custom-adapter.js",
+        }), encoding="utf-8")
+
+        self.assertEqual(INSTALLER.main(["--config", str(config_path)]), 0)
+        config = json.loads((self.package / "das-demo" / "config.json").read_bytes())
+        self.assertEqual(config, {"canvasSelector": "#ue-canvas", "adapter": "./adapter.js"})
+
+        self.assertEqual(INSTALLER.main([str(config_path), "--check"]), 0)
+
+        previous_default = INSTALLER.DEFAULT_CONFIG_PATH
+        INSTALLER.DEFAULT_CONFIG_PATH = config_path
+        self.addCleanup(setattr, INSTALLER, "DEFAULT_CONFIG_PATH", previous_default)
+        self.assertEqual(INSTALLER.main(["--check"]), 0)
+        self.assertEqual(INSTALLER.main(["--canvas-selector", "#override-canvas"]), 0)
+        overridden = json.loads((self.package / "das-demo" / "config.json").read_bytes())
+        self.assertEqual(overridden["canvasSelector"], "#override-canvas")
+        self.assertEqual(INSTALLER.main(["--uninstall"]), 0)
+        self.assertFalse((self.package / "das-demo").exists())
+
+    def test_cli_rejects_invalid_json_config(self):
+        bad_config = self.root / "bad.json"
+        bad_config.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(INSTALLER.InstallError, "packageDir"):
+            INSTALLER.resolve_cli_options(type("Args", (), {
+                "package_dir": None,
+                "config": bad_config,
+                "assets": None,
+                "entry": None,
+                "canvas_selector": None,
+                "adapter": None,
+            })())
 
 
 if __name__ == "__main__":

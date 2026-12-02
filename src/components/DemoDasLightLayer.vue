@@ -6,6 +6,7 @@ import { DasLightTorchLayer } from "./lib/Layer/DasLightTorchLayer.js"
 import { DasGizmosOperateTool } from "./lib/Tool/DasGizmosOperateTool.js"
 import { Weather } from "./lib/Scene/Weather.js"
 import { useLightDemoShowModel } from "../utils/useLightDemoShowModel"
+import ColorPicker from './ColorPicker.vue'
 
 useLightDemoShowModel()
 
@@ -188,16 +189,15 @@ const clearAll = async () => {
       <el-form-item label="强度" class="ruihua">
         <el-slider v-model="lightIntensity" :min="0" :max="50" :step="0.5" :disabled="!activeLayer" style="width: 280px;" />
       </el-form-item>
-      <el-form-item label="R" class="ruihua">
-        <el-slider v-model="lightColor.r" :min="0" :max="1" :step="0.01" :disabled="!activeLayer" style="width: 280px;" @change="updateColor" />
+      <el-form-item label="灯光颜色" class="ruihua">
+        <ColorPicker
+          v-model="lightColor"
+          format="object"
+          :show-alpha="false"
+          :disabled="!activeLayer"
+          aria-label="灯光颜色"
+          @change="updateColor" />
       </el-form-item>
-      <el-form-item label="G" class="ruihua">
-        <el-slider v-model="lightColor.g" :min="0" :max="1" :step="0.01" :disabled="!activeLayer" style="width: 280px;" @change="updateColor" />
-      </el-form-item>
-      <el-form-item label="B" class="ruihua">
-        <el-slider v-model="lightColor.b" :min="0" :max="1" :step="0.01" :disabled="!activeLayer" style="width: 280px;" @change="updateColor" />
-      </el-form-item>
-      <div class="color-preview" :style="{ background: `rgb(${lightColor.r * 255},${lightColor.g * 255},${lightColor.b * 255})` }"></div>
     </div>
 
     <div class="control-group">
@@ -253,13 +253,5 @@ const clearAll = async () => {
 .step-value {
   color: #d7c39f;
   font-size: 14px;
-}
-
-.color-preview {
-  width: 280px;
-  height: 20px;
-  border-radius: 4px;
-  margin-top: 8px;
-  border: 1px solid rgba(225, 187, 130, 0.3);
 }
 </style>

@@ -5,6 +5,7 @@ import { ref, watch } from 'vue'
 import { DasToolSpotLight } from './lib/Tool/DasToolSpotLight.js'
 import { Weather } from './lib/Scene/Weather.js'
 import { useLightDemoShowModel } from '../utils/useLightDemoShowModel'
+import ColorPicker from './ColorPicker.vue'
 
 useLightDemoShowModel()
 
@@ -164,49 +165,16 @@ onViewerSessionLeave(() => {
         <span class="param-value">{{ lightParams.intensity }}</span>
       </el-form-item>
 
-      <!-- 颜色 R -->
-      <el-form-item label="R" class="ruihua">
-        <el-slider
-          v-model="lightParams.color.r"
-          :min="0"
-          :max="1"
-          :step="0.01"
+      <!-- 灯光颜色 -->
+      <el-form-item label="灯光颜色" class="ruihua">
+        <ColorPicker
+          v-model="lightParams.color"
+          format="object"
+          :show-alpha="false"
           :disabled="!isToolActive"
-          style="width: 280px;"
+          aria-label="灯光颜色"
           @change="updateColor" />
       </el-form-item>
-
-      <!-- 颜色 G -->
-      <el-form-item label="G" class="ruihua">
-        <el-slider
-          v-model="lightParams.color.g"
-          :min="0"
-          :max="1"
-          :step="0.01"
-          :disabled="!isToolActive"
-          style="width: 280px;"
-          @change="updateColor" />
-      </el-form-item>
-
-      <!-- 颜色 B -->
-      <el-form-item label="B" class="ruihua">
-        <el-slider
-          v-model="lightParams.color.b"
-          :min="0"
-          :max="1"
-          :step="0.01"
-          :disabled="!isToolActive"
-          style="width: 280px;"
-          @change="updateColor" />
-      </el-form-item>
-
-      <!-- 颜色预览 -->
-      <div
-        class="color-preview"
-        :style="{
-          background: `rgb(${lightParams.color.r * 255},${lightParams.color.g * 255},${lightParams.color.b * 255})`
-        }">
-      </div>
 
       <!-- 距离 -->
       <el-form-item label="距离 (cm)" class="ruihua" style="margin-top: 15px;">
@@ -270,14 +238,6 @@ onViewerSessionLeave(() => {
   color: #E1BB82;
   font-size: 14px;
   margin-left: 10px;
-}
-
-.color-preview {
-  width: 280px;
-  height: 30px;
-  border-radius: 4px;
-  margin-top: 8px;
-  border: 1px solid rgba(225, 187, 130, 0.3);
 }
 
 .status-panel {

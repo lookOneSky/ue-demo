@@ -45,11 +45,33 @@ if (viewer.ready) await onConnect()
 
 ## 当前包安装与预览
 
-在本 Web 工程根目录打开 PowerShell，准备 Python 3.12+：
+在 `PackWasm/wasm-config.json` 中配置目标 UE Wasm 发布包路径（默认已填入示例路径）：
+
+```json
+{
+  "packageDir": "I:/CodeAll/DasNanNing/Saved/PackagedBuilds/WasmDebug/20261126184717",
+  "assets": "../dist-wasm",
+  "entry": "index.html",
+  "canvasSelector": "#canvas",
+  "adapter": null,
+  "previewHost": "127.0.0.1",
+  "previewPort": 8088
+}
+```
+
+在本 Web 工程根目录打开 PowerShell，准备 Python 3.12+，直接执行（默认读取 `PackWasm/wasm-config.json`）：
 
 ```powershell
-.\接入UE-Wasm.bat "I:\CodeAll\DasNanNing\Saved\PackagedBuilds\WasmDebug\20261126184717"
-.\预览UE-Wasm.bat "I:\CodeAll\DasNanNing\Saved\PackagedBuilds\WasmDebug\20261126184717"
+.\PackWasm\接入UE-Wasm.bat
+.\PackWasm\预览UE-Wasm.bat
+```
+
+也可以通过 `--config` 或直接传入自定义 `.json` 配置文件（仍兼容直接传目录路径）：
+
+```powershell
+.\PackWasm\接入UE-Wasm.bat --config "PackWasm\wasm-config.json"
+.\PackWasm\接入UE-Wasm.bat "D:\Configs\my-wasm.json"
+.\PackWasm\预览UE-Wasm.bat --config "D:\Configs\my-wasm.json"
 ```
 
 打开 <http://127.0.0.1:8088/>。等待原游戏加载封面消失、工作台显示「UE Wasm 通讯已连接」。在「相机控制」把接口方法选为「读取相机信息」，点击「运行示例」，确认输出有 UE 业务回包。输入框可编辑，点击游戏视口后操作游戏。预览窗口按 Ctrl+C 停止。
@@ -58,7 +80,7 @@ if (viewer.ready) await onConnect()
 
 ```powershell
 npm run build:wasm
-.\接入UE-Wasm.bat "D:\Publish\OtherGame"
+.\PackWasm\接入UE-Wasm.bat
 ```
 
 Web 更新与 UE 打包可以分别进行。`npm run build:wasm` 只输出 Web 工作台到 `dist-wasm/`；常规像素流送页面仍用原来的 `npm run dev` / `npm run build`。
@@ -90,8 +112,9 @@ UE发布包/
 只读检查与卸载：
 
 ```powershell
-.\接入UE-Wasm.bat "D:\Publish\OtherGame" --check
-.\接入UE-Wasm.bat "D:\Publish\OtherGame" --uninstall
+.\PackWasm\接入UE-Wasm.bat --check
+.\PackWasm\接入UE-Wasm.bat --uninstall
+.\PackWasm\接入UE-Wasm.bat --config "D:\Configs\my-wasm.json" --check
 ```
 
 卸载会移除自有脚本块及管理的 Web 文件，保留首页的其他编辑。首页其余内容与备份一致时，恢复原压缩首页；否则不恢复旧压缩版本。页面内临时卸载可执行 `window.dasDemo.unmount()`，恢复 canvas 的原位置及内联样式；刷新可重新挂载。
@@ -111,7 +134,7 @@ UE发布包/
 例如：
 
 ```powershell
-.\接入UE-Wasm.bat "D:\Publish\OtherGame" --canvas-selector "#UE4html5canvas" --adapter "D:\Adapters\legacy.js"
+.\PackWasm\接入UE-Wasm.bat --config "D:\Configs\other-game.json" --canvas-selector "#UE4html5canvas" --adapter "D:\Adapters\legacy.js"
 ```
 
 可选 adapter 是独立 ES module，导出 `installDasWasmAdapter(host)`；在挂载前调用，可返回清理函数。它应把该版本包的真实收发入口转换为 `host.ue.dasPixelStreaming`。安装器仅复制这一个适配模块；额外依赖需自行提供。

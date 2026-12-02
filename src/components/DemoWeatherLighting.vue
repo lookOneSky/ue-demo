@@ -4,6 +4,8 @@ import { Weather } from './lib/Scene/Weather.js'
 import { requestUE } from '../utils/demoRpc.js'
 import { weatherForm as form } from './weatherForm'
 import WeatherSlider from './WeatherSlider.vue'
+import ColorPicker from './ColorPicker.vue'
+import { parseColor } from '../utils/color.js'
 
 function formatTime(value) {
   const minutes = Math.min(1439, Math.round(value / 100 * 1440))
@@ -30,10 +32,9 @@ watch(() => form.starIntensity, value => {
   Weather.SetStarIntensity(value / 100 * 10).catch(console.error)
 })
 watch(() => form.moonLightColor, color => {
-  const channels = color?.match(/[\d.]+/g)
-  if (channels?.length !== 4) return
-  const [r, g, b, a] = channels.map(Number)
-  Weather.SetMoonLightColor({ r: r / 255, g: g / 255, b: b / 255, a }).catch(console.error)
+  const parsed = parseColor(color)
+  if (!parsed) return
+  Weather.SetMoonLightColor(parsed).catch(console.error)
 })
 
 const nightMarks = { 0: '0', 50: '5.0', 100: '10.0' }
@@ -59,9 +60,7 @@ const formatNightValue = value => value / 10
       <WeatherSlider v-model="form.starIntensity" label="星星强度" :format-tooltip="formatNightValue" :marks="nightMarks" />
       <div class="moon-color">
         <span class="slider-label">月光颜色</span>
-        <el-color-picker :model-value="form.moonLightColor" show-alpha color-format="rgb" aria-label="月光颜色"
-          @update:model-value="form.moonLightColor = $event || 'rgba(255, 255, 255, 1)'" />
-        <span>{{ form.moonLightColor }}</span>
+        <ColorPicker v-model="form.moonLightColor" format="css" aria-label="月光颜色" />
       </div>
     </section>
   </div>

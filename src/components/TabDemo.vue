@@ -53,7 +53,9 @@ const component = computed(() => panels['./' + entry.value.file + '.vue'])
 const camera = computed(() => selected.value === 'camera-universal')
 // These panels already gate their UE commands and offer local actions before connection.
 const handlesOffline = computed(() => camera.value || [
-  'polylineLayer', 'videoCompositeLayer', 'gizmosAxisColors', 'closeElectronApp', 'dasWebAssembly',
+  'polylineLayer', 'fitEarthPolylineLayer', 'splineLayer',
+  'polygonLayer', 'fitEarthPolygonLayer', 'fitLookPolygonLayer',
+  'videoCompositeLayer', 'gizmosAxisColors', 'closeElectronApp', 'dasWebAssembly',
 ].includes(selected.value))
 const title = computed(() => entry.value.name)
 

@@ -322,8 +322,6 @@ onViewerSessionLeave(() => {
         <el-input-number
           v-model="decalParams.distance"
           :step="100"
-          :min="100"
-          :max="50000"
           style="width: 200px;"
           @change="updateDistance">
         </el-input-number>

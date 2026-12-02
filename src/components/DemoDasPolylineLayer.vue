@@ -4,6 +4,7 @@ import { DasPolylineLayer } from './lib/Layer/DasPolylineLayer.js'
 import { DasGroupLayer } from './lib/Layer/DasGroupLayer.js'
 import { DasPointEditTool } from './lib/Tool/DasPointEditTool.js'
 import { isUESuccess, requestUE } from '../utils/demoRpc.js'
+import ColorPicker from './ColorPicker.vue'
 
 interface PolylineStyle {
   color: [number, number, number, number]
@@ -274,9 +275,7 @@ onBeforeUnmount(() => {
     <el-form class="control-section" :disabled="!currentLayer || busy">
       <h4>图层属性</h4>
       <el-form-item label="线条颜色">
-        <el-input-number v-for="(channel, index) in ['R', 'G', 'B', 'A']" :key="channel"
-          v-model="style.color[index]" :aria-label="channel" :min="0" :max="1" :step="0.1" :controls="false" />
-        <el-button @click="run(apply.color)">应用颜色</el-button>
+        <ColorPicker v-model="style.color" format="tuple" aria-label="线条颜色" @change="run(apply.color)" />
       </el-form-item>
       <el-form-item label="线条粗细">
         <el-input-number v-model="style.thickness" :min="0.1" :max="20" :step="0.1" @change="run(apply.thickness)" />
@@ -311,7 +310,3 @@ onBeforeUnmount(() => {
     </el-form>
   </div>
 </template>
-
-<style scoped>
-.el-input-number.is-without-controls { width: 60px; }
-</style>

@@ -3,6 +3,8 @@ import { onViewerSessionLeave } from '../utils/onViewerSessionLeave'
 import { requestUE } from '../utils/demoRpc.js'
 import { ref, reactive } from 'vue'
 import { DasToolMeasurementDistance } from './lib/Tool/DasToolMeasurementDistance.js'
+import ColorPicker from './ColorPicker.vue'
+import { toColorTuple, type ColorTuple } from '../utils/color.js'
 
 const tool = new DasToolMeasurementDistance()
 const isToolActive = ref(false)
@@ -20,17 +22,7 @@ const colorOptions = [
   { label: '平距标签背景', key: 'horizontalLabelBackgroundColor' },
   { label: '高差标签背景', key: 'heightDiffLabelBackgroundColor' }
 ]
-const colors = reactive<Record<string, string>>({})
-
-// rgba字符串转[r,g,b,a]（0-1）
-const rgbaToArray = (rgba: string) => {
-  const [r, g, b, a = 1] = (rgba.match(/[\d.]+/g) || []).map(Number)
-  return [r / 255, g / 255, b / 255, a]
-}
-
-// [r,g,b,a]（0-1）转rgba字符串
-const arrayToRgba = (c: number[]) =>
-  `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${c[3] ?? 1})`
+const colors = reactive<Record<string, ColorTuple>>({})
 
 const startTool = async () => {
   await requestUE(tool.className, 'setToCurrent')
@@ -53,13 +45,13 @@ const clearPoints = async () => {
 // 设置单个颜色
 const setColor = async (key: string) => {
   if (!colors[key]) return
-  await requestUE(tool.className, 'setColors', { [key]: rgbaToArray(colors[key]) })
+  await requestUE(tool.className, 'setColors', { [key]: [...colors[key]] })
 }
 
 // 从UE读取全部颜色
 const loadColors = async () => {
   await tool.getColors((result: any) => {
-    colorOptions.forEach(o => { if (result?.[o.key]) colors[o.key] = arrayToRgba(result[o.key]) })
+    colorOptions.forEach(o => { if (result?.[o.key]) colors[o.key] = toColorTuple(result[o.key]) })
   })
 }
 onViewerSessionLeave(() => {
@@ -99,7 +91,7 @@ onViewerSessionLeave(() => {
     <div class="style-panel">
       <p>样式设置：</p>
       <el-form-item v-for="o in colorOptions" :key="o.key" :label="o.label">
-        <el-color-picker v-model="colors[o.key]" show-alpha color-format="rgb" @change="setColor(o.key)"></el-color-picker>
+        <ColorPicker v-model="colors[o.key]" format="tuple" :aria-label="o.label" @change="setColor(o.key)" />
       </el-form-item>
       <el-button size="small" @click="loadColors">读取当前颜色</el-button>
     </div>

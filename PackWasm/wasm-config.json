@@ -1,0 +1,9 @@
+{
+  "packageDir": "I:/CodeAll/DasNanNing/Saved/PackagedBuilds/WasmDebug/20261126184717",
+  "assets": "../dist-wasm",
+  "entry": "index.html",
+  "canvasSelector": "#canvas",
+  "adapter": null,
+  "previewHost": "127.0.0.1",
+  "previewPort": 8088
+}

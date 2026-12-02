@@ -12,7 +12,9 @@ import sys
 import tempfile
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parent
+DEFAULT_CONFIG_PATH = SCRIPT_DIR / "wasm-config.json"
 INTEGRATION_ROOT = PROJECT_ROOT / "integration" / "wasm"
 BEGIN = b"<!-- DAS-WASM-DEMO:BEGIN -->"
 END = b"<!-- DAS-WASM-DEMO:END -->"
@@ -307,7 +309,7 @@ def install(package, assets=None, entry="index.html", canvas_selector="#canvas",
         if path.exists():
             path.unlink()
     print(f"已接入 UE Wasm 包：{root}")
-    print('启动预览：python scripts/serve-wasm.py "' + str(root) + '"')
+    print('启动预览：PackWasm\\预览UE-Wasm.bat  或  python PackWasm/serve-wasm.py "' + str(root) + '"')
     print("浏览器打开预览地址；--check 校验，--uninstall 卸载。")
 
 
@@ -361,22 +363,85 @@ def uninstall(package, entry="index.html"):
         print("已保留首页的其它修改；未恢复旧压缩首页。")
 
 
+def resolve_config_path(base_dir, raw_value, field_name):
+    if not isinstance(raw_value, str) or not raw_value.strip():
+        raise InstallError(f"配置文件中的 {field_name} 必须是非空路径字符串。")
+    path = Path(raw_value)
+    return path if path.is_absolute() else base_dir / path
+
+
+def load_config(config_path):
+    config_file = Path(config_path)
+    if not config_file.is_file():
+        raise InstallError(f"配置文件不存在：{config_file}")
+    try:
+        raw = json.loads(config_file.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        raise InstallError(f"配置文件解析失败（{config_file}）：{error}") from error
+    if not isinstance(raw, dict):
+        raise InstallError(f"配置文件根节点必须是 JSON 对象：{config_file}")
+    base_dir = config_file.resolve().parent
+    result = {}
+    package_value = raw.get("packageDir") if "packageDir" in raw else raw.get("package_dir")
+    if package_value is not None:
+        result["package_dir"] = resolve_config_path(base_dir, package_value, "packageDir")
+    if "assets" in raw and raw["assets"] is not None:
+        result["assets"] = resolve_config_path(base_dir, raw["assets"], "assets")
+    if "entry" in raw and raw["entry"] is not None:
+        if not isinstance(raw["entry"], str) or not raw["entry"].strip():
+            raise InstallError("配置文件中的 entry 必须是非空字符串。")
+        result["entry"] = raw["entry"]
+    canvas_value = raw.get("canvasSelector") if "canvasSelector" in raw else raw.get("canvas_selector")
+    if canvas_value is not None:
+        if not isinstance(canvas_value, str) or not canvas_value.strip():
+            raise InstallError("配置文件中的 canvasSelector 必须是非空字符串。")
+        result["canvas_selector"] = canvas_value
+    if "adapter" in raw and raw["adapter"] is not None:
+        result["adapter"] = resolve_config_path(base_dir, raw["adapter"], "adapter")
+    return result
+
+
+def resolve_cli_options(args):
+    config = {}
+    package_dir = args.package_dir
+    if args.config is not None:
+        config = load_config(args.config)
+    elif package_dir is not None:
+        candidate = Path(package_dir)
+        if candidate.suffix.lower() == ".json" and not candidate.is_dir():
+            config = load_config(candidate)
+            package_dir = None
+    else:
+        config = load_config(DEFAULT_CONFIG_PATH)
+
+    resolved_package = package_dir if package_dir is not None else config.get("package_dir")
+    if resolved_package is None:
+        raise InstallError("未指定 UE Wasm 发布包目录：请在 JSON 中设置 packageDir，或通过命令行传入路径。")
+    resolved_assets = args.assets if args.assets is not None else config.get("assets", PROJECT_ROOT / "dist-wasm")
+    resolved_entry = args.entry if args.entry is not None else config.get("entry", "index.html")
+    resolved_canvas = args.canvas_selector if args.canvas_selector is not None else config.get("canvas_selector", "#canvas")
+    resolved_adapter = args.adapter if args.adapter is not None else config.get("adapter")
+    return resolved_package, resolved_assets, resolved_entry, resolved_canvas, resolved_adapter
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="将独立 Web 工作台接入 UE Wasm 发布包。")
-    parser.add_argument("package_dir", help="UE Wasm 发布包根目录")
-    parser.add_argument("--assets", type=Path, default=PROJECT_ROOT / "dist-wasm", help="Web 资产目录，默认 dist-wasm")
-    parser.add_argument("--entry", default="index.html", help="相对于包根目录的 HTML 入口")
-    parser.add_argument("--canvas-selector", default="#canvas", help="原 UE canvas 的 CSS 选择器")
-    parser.add_argument("--adapter", type=Path, help="可选的自定义 JS 通讯适配模块")
+    parser.add_argument("package_dir", nargs="?", default=None, help="UE Wasm 发布包根目录，或 JSON 配置文件路径；省略时默认读取 PackWasm/wasm-config.json")
+    parser.add_argument("--config", type=Path, default=None, help="JSON 配置文件路径，默认 PackWasm/wasm-config.json")
+    parser.add_argument("--assets", type=Path, default=None, help="Web 资产目录，默认 dist-wasm")
+    parser.add_argument("--entry", default=None, help="相对于包根目录的 HTML 入口，默认 index.html")
+    parser.add_argument("--canvas-selector", default=None, help="原 UE canvas 的 CSS 选择器，默认 #canvas")
+    parser.add_argument("--adapter", type=Path, default=None, help="可选的自定义 JS 通讯适配模块")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--uninstall", action="store_true", help="卸载工具管理的接入并恢复首页")
     action.add_argument("--check", action="store_true", help="只读检查已安装接入、资产、备份")
     args = parser.parse_args(argv)
     try:
+        package_dir, assets, entry, canvas_selector, adapter = resolve_cli_options(args)
         if args.uninstall:
-            uninstall(args.package_dir, args.entry)
+            uninstall(package_dir, entry)
         else:
-            install(args.package_dir, args.assets, args.entry, args.canvas_selector, args.adapter, args.check)
+            install(package_dir, assets, entry, canvas_selector, adapter, args.check)
         return 0
     except (InstallError, OSError) as error:
         print(f"接入失败：{error}", file=sys.stderr)

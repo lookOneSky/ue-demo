@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 SPEC = importlib.util.spec_from_file_location(
-    "serve_wasm", Path(__file__).resolve().parents[1] / "scripts" / "serve-wasm.py"
+    "serve_wasm", Path(__file__).resolve().parents[1] / "PackWasm" / "serve-wasm.py"
 )
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
@@ -126,6 +126,23 @@ class WasmServerTests(unittest.TestCase):
             self.assertEqual(self.request("/outside-link.txt")[0], 403)
         finally:
             link.unlink()
+
+    def test_config_resolution_for_preview(self):
+        config_path = self.root.parent / "wasm-config.json"
+        config_path.write_text(
+            '{"packageDir": "./package", "previewHost": "127.0.0.1", "previewPort": 8099}',
+            encoding="utf-8",
+        )
+        self.addCleanup(config_path.unlink, missing_ok=True)
+        args = type("Args", (), {"package_dir": None, "config": config_path, "host": None, "port": None})()
+        package_dir, host, port = MODULE.resolve_cli_options(args)
+        self.assertEqual(package_dir.resolve(), self.root.resolve())
+        self.assertEqual((host, port), ("127.0.0.1", 8099))
+
+        positional_args = type("Args", (), {"package_dir": config_path, "config": None, "host": "0.0.0.0", "port": 9000})()
+        package_dir, host, port = MODULE.resolve_cli_options(positional_args)
+        self.assertEqual(package_dir.resolve(), self.root.resolve())
+        self.assertEqual((host, port), ("0.0.0.0", 9000))
 
 
 if __name__ == "__main__":

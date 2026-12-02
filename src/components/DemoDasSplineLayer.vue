@@ -1,380 +1,290 @@
 <script setup lang="ts">
-import { requestUE } from '../utils/demoRpc.js'
-import { onViewerSessionLeave } from '../utils/onViewerSessionLeave'
-import { ref, reactive } from 'vue'
-import { DasSpline } from "./lib/Layer/DasSplineLayer.js"
-import { DasPointEditTool } from "./lib/Tool/DasPointEditTool.js"
+import { computed, inject, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { DasSpline } from './lib/Layer/DasSplineLayer.js'
+import { DasGroupLayer } from './lib/Layer/DasGroupLayer.js'
+import { DasPointEditTool } from './lib/Tool/DasPointEditTool.js'
+import { isUESuccess, requestUE } from '../utils/demoRpc.js'
 
-// 当前样条线图层
-const currentSplineLayer = ref<any>(null)
-const createdLayers = new Set<DasSpline>()
-
-const isEditMode = ref(false)
-
-// 预定义的样条线配置
-const splineConfigs = [
+const SPLINE_CONFIGS = [
   {
     name: '神道',
     meshName: 'Shendao',
     defaultWidth: 500,
-    color: '#808080'
-  }
+  },
 ]
 
-// 样条线参数
-const splineParams = reactive({
-  selectedConfig: splineConfigs[0],
-  lineWidth: 500,
-  points: [] as Array<{x: number, y: number, z: number}>
+interface SplineStyle {
+  meshName: string
+  lineWidth: number
+}
+
+function createLayerStyle(source: Partial<SplineStyle> = {}): SplineStyle {
+  return {
+    meshName: source.meshName ?? SPLINE_CONFIGS[0].meshName,
+    lineWidth: source.lineWidth ?? SPLINE_CONFIGS[0].defaultWidth,
+  }
+}
+
+const getShareData = inject<(key: string) => unknown>('getShareData')!
+const setShareData = inject<(key: string, value: unknown) => void>('setShareData')!
+const ready = computed(() => Boolean(getShareData('viewerReady')))
+const lastLayerId = computed({
+  get: () => (getShareData('lastSplineLayerId') as string | undefined) || '',
+  set: (id: string) => setShareData('lastSplineLayerId', id),
 })
+const savedDrafts = getShareData('splineLayerDrafts') as Map<string, SplineStyle> | undefined
+const drafts = savedDrafts ?? reactive(new Map<string, SplineStyle>())
+if (!savedDrafts) setShareData('splineLayerDrafts', drafts)
 
-// 创建样条线图层
-const createSplineLayer = async () => {
+const style = ref<SplineStyle>(createLayerStyle())
+const layers = shallowRef<DasSpline[]>([])
+const currentLayer = computed(() => layers.value.find(layer => layer.id === lastLayerId.value))
+const editing = ref(false)
+const editingLayerId = ref('')
+const busy = ref(false)
+const status = ref('')
+let revision = 0
+
+async function run(operation: () => unknown) {
+  if (!ready.value) return
+  status.value = ''
   try {
-    const params = {
-      param: {
-        meshName: splineParams.selectedConfig.meshName,
-        lineWidth: splineParams.lineWidth,
-        points: splineParams.points
-      }
-    }
-    
-    const splineLayer = await DasSpline.createInstance(params)
-    if (!splineLayer?.id) throw new Error('UE 未返回新建图层的 ID')
-    createdLayers.add(splineLayer)
-    currentSplineLayer.value = splineLayer
-    
-    console.log('样条线图层创建成功:', splineLayer)
-    console.log('配置:', splineParams.selectedConfig.name)
+    await operation()
   } catch (error) {
-    console.error('创建样条线图层失败:', error)
+    status.value = error instanceof Error ? error.message : String(error)
   }
 }
 
-// 启动编辑工具
-const startEditTool = async () => {
+function buildLayerConfig(source = style.value): SplineStyle {
+  return createLayerStyle(source)
+}
+
+watch(currentLayer, layer => {
+  if (!layer) {
+    style.value = createLayerStyle()
+    return
+  }
+  if (!drafts.has(layer.id)) drafts.set(layer.id, createLayerStyle())
+  style.value = drafts.get(layer.id)!
+}, { flush: 'sync' })
+
+async function finishEditingIfActive(request: number) {
+  if (!editing.value) return true
+  await requestUE(DasPointEditTool.className, 'finishTool')
+  if (request !== revision) return false
+  editing.value = false
+  editingLayerId.value = ''
+  return true
+}
+
+async function createLayer() {
+  const request = ++revision
+  busy.value = true
   try {
-    if (!currentSplineLayer.value) {
-      console.warn('请先创建样条线图层')
-      return
-    }
-    
-    // 设置编辑图层
-    await requestUE(DasPointEditTool.className, 'editLayer', { layer: currentSplineLayer.value.writeObjectInfo() })
-    
-    // 设置为当前工具
+    if (!await finishEditingIfActive(request)) return
+    const param = buildLayerConfig()
+    const layer = await DasSpline.createInstance({ param: { ...param, points: [] } })
+    if (!layer?.id) throw new Error('UE 未返回新建的样条线图层 ID。')
+    drafts.set(layer.id, createLayerStyle(param))
+    if (request !== revision) return
+    layers.value = [...layers.value.filter(item => item.id !== layer.id), layer]
+    lastLayerId.value = layer.id
+    status.value = `已创建样条线图层 ${layer.id}，点击“编辑点位”可在视口中添加或修改样条点。`
+  } finally {
+    if (request === revision) busy.value = false
+  }
+}
+
+async function startEditPoints() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    await requestUE(DasPointEditTool.className, 'editLayer', { layer: layer.writeObjectInfo() })
     await requestUE(DasPointEditTool.className, 'setToCurrent')
-    
-    isEditMode.value = true
-    console.log('点编辑工具已启动')
-  } catch (error) {
-    console.error('启动编辑工具失败:', error)
+    if (request !== revision) return
+    editing.value = true
+    editingLayerId.value = layer.id
+    status.value = `正在编辑图层 ${layer.id} 的点位，请在视口中点击添加或调整样条点。`
+  } finally {
+    if (request === revision) busy.value = false
   }
 }
 
-// 停止编辑工具
-const stopEditTool = async () => {
+async function stopEditPoints() {
+  const request = ++revision
+  busy.value = true
   try {
     await requestUE(DasPointEditTool.className, 'finishTool')
-    isEditMode.value = false
-    console.log('点编辑工具已停止')
-  } catch (error) {
-    console.error('停止编辑工具失败:', error)
+    if (request !== revision) return
+    editing.value = false
+    editingLayerId.value = ''
+    status.value = '已停止点位编辑。'
+  } finally {
+    if (request === revision) busy.value = false
   }
 }
 
-// 更新线宽
-const updateLineWidth = async () => {
-  try {
-    if (!currentSplineLayer.value) return
-    
-    await currentSplineLayer.value.setLineWidth(splineParams.lineWidth)
-    console.log('线宽已更新:', splineParams.lineWidth)
-  } catch (error) {
-    console.error('更新线宽失败:', error)
-  }
+function toggleEditPoints() {
+  return editing.value ? stopEditPoints() : startEditPoints()
 }
 
-// 更新网格名称
-const updateMeshName = async () => {
+async function refreshLayers() {
+  const request = ++revision
+  busy.value = true
   try {
-    if (!currentSplineLayer.value) return
-    
-    await currentSplineLayer.value.setMeshName(splineParams.selectedConfig.meshName)
-    console.log('网格名称已更新:', splineParams.selectedConfig.meshName)
-  } catch (error) {
-    console.error('更新网格名称失败:', error)
-  }
-}
-
-// 配置改变时的处理
-const onConfigChange = () => {
-  splineParams.lineWidth = splineParams.selectedConfig.defaultWidth
-  updateMeshName()
-}
-
-// 定位到样条线
-const locateSpline = async () => {
-  try {
-    if (!currentSplineLayer.value) {
-      console.warn('请先创建样条线图层')
-      return
+    const root = await DasGroupLayer.getRoot() as DasGroupLayer | null
+    if (request !== revision || !root?.id) return
+    const children = await root.getAllLayer()
+    if (request !== revision) return
+    const found: Array<DasSpline | null> = await Promise.all(children.map(async (child: any) => {
+      if (child.getClassName() !== 'DasSplineLayer' && await child.requestClassName() !== 'DasSplineLayer') return null
+      const layer = new DasSpline()
+      layer.id = child.id
+      return layer
+    }))
+    if (request !== revision) return
+    layers.value = found.filter((item): item is DasSpline => Boolean(item))
+    if (editing.value && !layers.value.some(item => item.id === editingLayerId.value)) {
+      await requestUE(DasPointEditTool.className, 'finishTool').catch(() => {})
+      if (request !== revision) return
+      editing.value = false
+      editingLayerId.value = ''
     }
-    
-    await currentSplineLayer.value.flyToThis()
-    console.log('已定位到样条线')
-  } catch (error) {
-    console.error('定位样条线失败:', error)
+    if (!currentLayer.value) lastLayerId.value = layers.value[0]?.id || ''
+  } finally {
+    if (request === revision) busy.value = false
   }
 }
 
-// 获取样条线数据
-const getSplineData = async () => {
+async function handleLayerChange() {
+  if (!editing.value) return
+  await stopEditPoints()
+}
+
+async function loadFromLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
   try {
-    if (!currentSplineLayer.value) {
-      console.warn('请先创建样条线图层')
-      return
-    }
-    
-    const allData = await currentSplineLayer.value.getAll()
-    console.log('样条线所有参数:', allData)
-    
-    const points = await currentSplineLayer.value.getPoints()
-    console.log('当前点坐标:', points)
-    
-    const meshName = await currentSplineLayer.value.getMeshName()
-    console.log('网格名称:', meshName)
-    
-    const lineWidth = await currentSplineLayer.value.getLineWidth()
-    console.log('线宽:', lineWidth)
-  } catch (error) {
-    console.error('获取样条线数据失败:', error)
+    const all = await layer.getAll() as Partial<SplineStyle>
+    if (request !== revision || currentLayer.value !== layer) return
+    const next = createLayerStyle({ ...style.value, ...all })
+    drafts.set(layer.id, next)
+    style.value = drafts.get(layer.id)!
+    status.value = `已读取图层 ${layer.id} 的属性。`
+  } finally {
+    if (request === revision) busy.value = false
   }
 }
 
-// 清空所有
-const clearAll = async () => {
+async function deleteLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
   try {
-    // 停止编辑模式
-    if (isEditMode.value) {
-      await stopEditTool()
-    }
-    
-    for (const layer of [...createdLayers].reverse()) {
-      await requestUE(layer.className, 'removeInstance', { id: layer.id })
-      createdLayers.delete(layer)
-    }
-    
-    // 重置状态
-    currentSplineLayer.value = null
-    splineParams.points = []
-    
-    console.log('已清空所有内容')
-  } catch (error) {
-    console.error('清空失败:', error)
+    if (!await finishEditingIfActive(request)) return
+    if (!isUESuccess(await layer.removeInstance(undefined))) throw new Error('UE 删除样条线图层失败。')
+    drafts.delete(layer.id)
+    if (request !== revision) return
+    layers.value = layers.value.filter(item => item.id !== layer.id)
+    lastLayerId.value = layers.value[0]?.id || ''
+    status.value = `已删除样条线图层 ${layer.id}`
+  } finally {
+    if (request === revision) busy.value = false
   }
 }
-onViewerSessionLeave(() => {
-  if (isEditMode.value) return requestUE(DasPointEditTool.className, 'finishTool')
+
+function locateLayer() {
+  return currentLayer.value?.flyToThis()
+}
+
+function showLayer(visible: boolean) {
+  return currentLayer.value?.setVisible(visible)
+}
+
+const apply = {
+  async meshName() {
+    const preset = SPLINE_CONFIGS.find(item => item.meshName === style.value.meshName)
+    if (preset) style.value.lineWidth = preset.defaultWidth
+    if (!currentLayer.value) return
+    await currentLayer.value.setMeshName(style.value.meshName)
+    if (preset) await currentLayer.value.setLineWidth(style.value.lineWidth)
+  },
+  lineWidth: () => currentLayer.value?.setLineWidth(style.value.lineWidth),
+  all: () => currentLayer.value?.updateAll(buildLayerConfig()),
+}
+
+watch(ready, connected => {
+  if (connected) {
+    void run(refreshLayers)
+  } else {
+    revision++
+    layers.value = []
+    editing.value = false
+    editingLayerId.value = ''
+    busy.value = false
+  }
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  revision++
+  if (editing.value && ready.value) {
+    void requestUE(DasPointEditTool.className, 'finishTool').catch(console.error)
+  }
 })
 </script>
 
 <template>
   <div>
-    <div class="title">样条线图层控制</div>
-    <div class="split_line"></div>
+    <section class="control-section">
+      <h4>创建与选择图层</h4>
+      <el-select v-if="layers.length" v-model="lastLayerId" :disabled="busy" aria-label="选择样条线图层"
+        @change="run(handleLayerChange)">
+        <el-option v-for="layer in layers" :key="layer.id" :label="String(layer.id)" :value="layer.id" />
+      </el-select>
+      <p v-else class="hint">{{ !ready ? '连接 UE 后可创建或查看场景中的样条线图层。' :
+        busy ? '正在读取样条线图层…' : '当前没有样条线图层。先点击“创建图层”，再点击“编辑点位”在视口中绘制或调整样条点。' }}</p>
+      <el-button type="primary" :disabled="!ready || busy" @click="run(createLayer)">创建图层</el-button>
+      <el-button :disabled="!ready || busy" @click="run(refreshLayers)">刷新图层</el-button>
+    </section>
 
-    <!-- 创建流程控制 -->
-    <div class="control-group">
-      <h4 class="section-title">创建流程</h4>
-      
-      <!-- 第一步：选择配置并创建 -->
-      <div class="step-section">
-        <span class="step-label">1. 创建样条线:</span>
-        <el-button 
-          type="success" 
-          @click="createSplineLayer" 
-          size="small">
-          创建图层
-        </el-button>
-        <span class="step-status" v-if="currentSplineLayer">✓ 已创建</span>
-      </div>
-      
-      <!-- 第二步：启动编辑工具 -->
-      <div class="step-section">
-        <span class="step-label">2. 编辑点位:</span>
-        <el-button 
-          :type="isEditMode ? 'danger' : 'primary'" 
-          @click="isEditMode ? stopEditTool() : startEditTool()"
-          :disabled="!currentSplineLayer"
-          size="small">
-          {{ isEditMode ? '停止编辑' : '开始编辑' }}
-        </el-button>
-        <span class="step-hint" v-if="isEditMode">点击场景编辑样条线点位</span>
-      </div>
-    </div>
+    <section class="control-section">
+      <h4>点位编辑与图层操作</h4>
+      <p class="hint">使用 DasPointEditTool 在视口中点击添加、拖动或删除当前图层的样条点。</p>
+      <el-button :type="editing ? 'warning' : 'primary'" :disabled="!ready || busy || (!currentLayer && !editing)"
+        @click="run(toggleEditPoints)">{{ editing ? '停止编辑' : '编辑点位' }}</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(locateLayer)">定位</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(loadFromLayer)">读取属性</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(() => showLayer(true))">显示</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(() => showLayer(false))">隐藏</el-button>
+      <el-button :disabled="!currentLayer || busy" type="danger" @click="run(deleteLayer)">删除图层</el-button>
+    </section>
 
-    <!-- 样条线参数设置 -->
-    <div class="params-group">
-      <h4 class="section-title">样条线参数</h4>
-      
-      <el-form-item label="样条线类型" class="ruihua">
-        <el-select 
-          v-model="splineParams.selectedConfig" 
-          @change="onConfigChange"
-          placeholder="选择样条线类型"
-          style="width: 200px;">
-          <el-option
-            v-for="config in splineConfigs"
-            :key="config.name"
-            :label="config.name"
-            :value="config"
-            :style="{ color: config.color }">
-            <span :style="{ color: config.color }">{{ config.name }}</span>
-          </el-option>
+    <p v-if="status" class="status-panel" role="status">{{ status }}</p>
+
+    <el-form class="control-section" :disabled="!currentLayer || busy">
+      <h4>图层属性</h4>
+      <el-form-item label="样条线类型">
+        <el-select v-model="style.meshName" aria-label="选择样条线类型" @change="run(apply.meshName)">
+          <el-option v-for="config in SPLINE_CONFIGS" :key="config.meshName" :label="config.name"
+            :value="config.meshName" />
         </el-select>
       </el-form-item>
-      
-      <el-form-item label="线宽度(cm)" class="ruihua">
-        <el-input-number 
-          v-model="splineParams.lineWidth" 
-          placeholder="输入线宽度"
-          :step="10"
-          style="width: 200px;"
-          @change="updateLineWidth">
-        </el-input-number>
+      <el-form-item label="线宽度(cm)">
+        <el-input-number v-model="style.lineWidth" :step="10" @change="run(apply.lineWidth)" />
       </el-form-item>
-      
-      <el-form-item label="网格名称" class="ruihua">
-        <el-input 
-          :value="splineParams.selectedConfig.meshName"
-          readonly
-          style="width: 300px;">
-        </el-input>
+      <el-form-item label="网格名称">
+        <el-input :model-value="style.meshName" readonly class="mesh-input" />
       </el-form-item>
-    </div>
-
-    <!-- 操作控制 -->
-    <div class="operation-control">
-      <h4 class="section-title">操作控制</h4>
-      
-      <el-button 
-        type="primary" 
-        @click="locateSpline"
-        :disabled="!currentSplineLayer"
-        style="margin: 10px;">
-        定位样条线
-      </el-button>
-      
-      <el-button 
-        type="info" 
-        @click="getSplineData"
-        :disabled="!currentSplineLayer"
-        style="margin: 10px;">
-        调试数据
-      </el-button>
-      
-      <el-button 
-        type="danger" 
-        @click="clearAll"
-        style="margin: 10px;">
-        清空本示例
-      </el-button>
-    </div>
-
-    <!-- 状态提示 -->
-    <div class="status-panel">
-      <p>样条线状态: {{ currentSplineLayer ? '已创建' : '未创建' }}</p>
-      <p>编辑模式: {{ isEditMode ? '编辑中' : '未开始' }}</p>
-      <p>当前配置: {{ splineParams.selectedConfig.name }}</p>
-      <p>线宽设置: {{ splineParams.lineWidth }}cm</p>
-    </div>
-
-    <!-- 使用说明 -->
-    <div class="help-panel">
-      <h4 class="section-title">使用说明</h4>
-      <ol>
-        <li>选择样条线类型并设置参数</li>
-        <li>点击"创建图层"按钮创建样条线图层</li>
-        <li>点击"开始编辑"启动点编辑工具</li>
-        <li>在场景中点击添加或编辑样条线点位</li>
-        <li>调整线宽度参数实时更新样条线外观</li>
-      </ol>
-    </div>
+      <el-button @click="run(apply.all)">批量应用图层样式</el-button>
+    </el-form>
   </div>
 </template>
 
-<style lang="scss" scoped>
-.control-group, .params-group, .operation-control {
-  margin: 15px 0;
-  padding: 15px;
-  border-radius: 5px;
-  background: rgba(225, 187, 130, 0.05);
-  border: 1px solid rgba(225, 187, 130, 0.2);
-}
-
-.section-title {
-  color: #E1BB82;
-  margin: 0 0 15px 0;
-  font-size: 16px;
-  border-bottom: 1px solid #E1BB82;
-  padding-bottom: 5px;
-}
-
-.step-section {
-  margin: 10px 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.step-label {
-  color: #E1BB82;
-  width: 120px;
-  font-size: 14px;
-}
-
-.step-hint {
-  color: #999;
-  font-size: 12px;
-  margin-left: 10px;
-}
-
-.step-status {
-  color: #67C23A;
-  font-size: 14px;
-  margin-left: 10px;
-}
-
-.status-panel, .help-panel {
-  padding: 15px;
-  margin: 15px 0;
-  border-radius: 5px;
-  background: rgba(225, 187, 130, 0.1);
-  color: #e1bb82;
-  
-  p {
-    margin: 5px 0;
-    font-size: 14px;
-  }
-  
-  ol {
-    margin: 10px 0;
-    padding-left: 20px;
-    
-    li {
-      margin: 5px 0;
-      font-size: 14px;
-      line-height: 1.5;
-    }
-  }
-}
-
-:deep(.el-form-item) {
-  margin-bottom: 15px;
-}
-
-:deep(.el-select .el-input__inner) {
-  color: #E1BB82;
-}
-</style> 
+<style scoped>
+.mesh-input { width: 200px; }
+</style>

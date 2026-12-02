@@ -5,6 +5,8 @@ import { ref, reactive } from 'vue'
 import { DasPolylineTool } from "./lib/Tool/DasPolylineTool.js"
 import { DasPolylineLayer } from "./lib/Layer/DasPolylineLayer.js"
 import { DasCarLayer } from "./lib/Layer/DasCarLayer.js"
+import ColorPicker from './ColorPicker.vue'
+import type { ColorObject } from '../utils/color.js'
 
 // 工具状态
 const createdLayers = new Set<DasCarLayer | DasPolylineLayer>()
@@ -41,7 +43,7 @@ const carParams = reactive({
   blueprintPath: '/DasApplication/BluePrint/Vehicle/BP_DasPoseableVehicle_PickupTruck.BP_DasPoseableVehicle_PickupTruck_C', // 默认蓝图路径
   speed: 1000,
   lightOn: false,
-  color: '#ff0000', // 使用十六进制颜色，后续转换
+  color: { r: 1, g: 0, b: 0, a: 1 } as ColorObject,
   transform: {
     translation: [0, 0, 0],
     rotation: [0, 0, 0, 1],
@@ -51,17 +53,6 @@ const carParams = reactive({
 
 // 运动状态
 const isMoving = ref(false)
-
-// 将十六进制颜色转换为 RGBA 数组
-const hexToRGBA = (hex: string) => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
-  return result ? {
-    r: parseInt(result[1], 16) / 255,
-    g: parseInt(result[2], 16) / 255,
-    b: parseInt(result[3], 16) / 255,
-    a: 1.0
-  } : { r: 1, g: 0, b: 0, a: 1 }
-}
 
 // 启动工具
 const startTool = async () => {
@@ -139,7 +130,7 @@ const createCar = async () => {
         transform: carParams.transform,
         speed: carParams.speed,
         lightOn: carParams.lightOn,
-        color: hexToRGBA(carParams.color),
+        color: { ...carParams.color },
         polyline: routeLayer // 设置路线
       }
     }
@@ -213,8 +204,8 @@ const updateLight = async () => {
 const updateColor = async () => {
   try {
     if (!currentCarLayer.value) return
-    
-    const color = hexToRGBA(carParams.color)
+
+    const color = { ...carParams.color }
     await currentCarLayer.value.setColor(color)
     console.log('颜色已更新:', color)
   } catch (error) {
@@ -367,11 +358,11 @@ onViewerSessionLeave(() => {
       </el-form-item>
       
       <el-form-item label="车辆颜色" class="ruihua">
-        <el-color-picker 
+        <ColorPicker
           v-model="carParams.color"
-          show-alpha
-          @change="updateColor">
-        </el-color-picker>
+          format="object"
+          aria-label="车辆颜色"
+          @change="updateColor" />
       </el-form-item>
       
       <el-form-item label="车灯开关" class="ruihua">
@@ -487,10 +478,5 @@ onViewerSessionLeave(() => {
 
 :deep(.el-form-item) {
   margin-bottom: 15px;
-}
-
-:deep(.el-color-picker__trigger) {
-  width: 60px;
-  height: 36px;
 }
 </style> 

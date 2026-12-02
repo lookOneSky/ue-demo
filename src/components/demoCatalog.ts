@@ -74,13 +74,13 @@ export const demoCatalog: CatalogNode[] = [
     group('draw-lines', '点线绘制', [
       example('pointsTool', '点位绘制', 'DasPointsToolDemo', 'DasPointsTool'),
       example('polylineLayer', '多段线图层', 'DemoDasPolylineLayer', 'DasPolylineLayer · DasPointEditTool', '创建多段线图层，使用点编辑工具编辑图层点位，并调整线条样式或删除图层。'),
-      example('fitEarthPolylineLayer', '贴地折线图层', 'DemoDasFitEarthPolylineLayer', 'DasFitEarthPolylineLayer'),
-      example('splineLayer', '样条线图层', 'DemoDasSplineLayer', 'DasSpline'),
+      example('fitEarthPolylineLayer', '贴地折线图层', 'DemoDasFitEarthPolylineLayer', 'DasFitEarthPolylineLayer · DasPointEditTool', '创建贴地折线图层，使用点编辑工具编辑图层点位，并调整线宽、贴地、呼吸发光等属性或删除图层。'),
+      example('splineLayer', '样条线图层', 'DemoDasSplineLayer', 'DasSpline · DasPointEditTool', '创建样条线图层，使用点编辑工具编辑样条点位，并调整样条类型、线宽或删除图层。'),
     ]),
     group('draw-surfaces', '多边形与贴花', [
-      example('polygonLayer', '多边形图层', 'DemoDasPolygonLayer', 'DasPolygonLayer'),
-      example('fitEarthPolygonLayer', '贴地多边形图层', 'DemoDasFitEarthPolygonLayer', 'DasFitEarthPolygonLayer'),
-      example('fitLookPolygonLayer', '立面多边形图层', 'DemoDasFitLookPolygonLayer', 'DasFitLookPolygonLayer'),
+      example('polygonLayer', '多边形图层', 'DemoDasPolygonLayer', 'DasPolygonLayer · DasPointEditTool', '创建多边形图层，使用点编辑工具编辑图层点位，并调整颜色、材质、纹理等属性或删除图层。'),
+      example('fitEarthPolygonLayer', '贴地多边形图层', 'DemoDasFitEarthPolygonLayer', 'DasFitEarthPolygonLayer · DasPointEditTool', '创建贴地多边形图层，使用点编辑工具编辑图层点位，并调整贴地、呼吸发光等属性或删除图层。'),
+      example('fitLookPolygonLayer', '立面多边形图层', 'DemoDasFitLookPolygonLayer', 'DasFitLookPolygonLayer · DasPointEditTool', '创建立面多边形图层，使用点编辑工具编辑图层点位，并调整立面贴附、厚度、后撤距离、纹理等属性或删除图层。'),
       example('decalLayer', '贴花图层', 'DemoDasDecalLayer', 'DasDecalLayer'),
     ]),
     group('select-transform', '选择与变换', [

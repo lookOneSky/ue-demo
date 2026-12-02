@@ -1,423 +1,400 @@
 <script setup lang="ts">
-import { requestUE } from '../utils/demoRpc.js'
-import { onViewerSessionLeave } from '../utils/onViewerSessionLeave'
-import { computed, ref } from 'vue'
-import { DasPointEditTool } from './lib/Tool/DasPointEditTool.js'
+import { computed, inject, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { DasPolygonLayer } from './lib/Layer/DasPolygonLayer.js'
+import { DasGroupLayer } from './lib/Layer/DasGroupLayer.js'
+import { DasPointEditTool } from './lib/Tool/DasPointEditTool.js'
+import { isUESuccess, requestUE } from '../utils/demoRpc.js'
 import { buildProjectRelativePath, getProjectRootPath } from '../utils/projectPath'
+import ColorPicker from './ColorPicker.vue'
+import type { ColorTuple } from '../utils/color.js'
 
-const isToolActive = ref(false)
-const layerVisible = ref(true)
-const currentLayerId = ref('')
-const currentLayer = ref<any>(null)
-const textureStatus = ref('未设置图片')
+interface PolygonStyle {
+  color: ColorTuple
+  enableDepthTest: boolean
+  lightIntensity: number
+  enableCustomMaterial: boolean
+  texturePath: string
+  unitUV2World: number
+  bandUVScale: number
+  bandRotateAngle: number
+  bandTextureStripWidthRatio: number
+}
 
-const layerParams = ref({
-  color: [1.0, 1.0, 1.0, 1.0],
-  enableDepthTest: true,
-  lightIntensity: 1.5,
-  enableCustomMaterial: true,
-  texturePath: buildProjectRelativePath('Image', 'Volume.png'),
-  unitUV2World: 100,
-  bandUVScale: 100,
-  bandRotateAngle: 0,
-  bandTextureStripWidthRatio: 0.1
+function createLayerStyle(source: Partial<PolygonStyle> = {}): PolygonStyle {
+  const color = Array.isArray(source.color) && source.color.length >= 4
+    ? source.color
+    : [1.0, 1.0, 1.0, 1.0]
+  return {
+    color: [color[0], color[1], color[2], color[3]],
+    enableDepthTest: source.enableDepthTest ?? true,
+    lightIntensity: source.lightIntensity ?? 1.5,
+    enableCustomMaterial: source.enableCustomMaterial ?? true,
+    texturePath: source.texturePath ?? buildProjectRelativePath('Image', 'Volume.png'),
+    unitUV2World: source.unitUV2World ?? 100,
+    bandUVScale: source.bandUVScale ?? 100,
+    bandRotateAngle: source.bandRotateAngle ?? 0,
+    bandTextureStripWidthRatio: source.bandTextureStripWidthRatio ?? 0.1,
+  }
+}
+
+const getShareData = inject<(key: string) => unknown>('getShareData')!
+const setShareData = inject<(key: string, value: unknown) => void>('setShareData')!
+const ready = computed(() => Boolean(getShareData('viewerReady')))
+const lastLayerId = computed({
+  get: () => (getShareData('lastPolygonLayerId') as string | undefined) || '',
+  set: (id: string) => setShareData('lastPolygonLayerId', id),
 })
+const savedDrafts = getShareData('polygonLayerDrafts') as Map<string, PolygonStyle> | undefined
+const drafts = savedDrafts ?? reactive(new Map<string, PolygonStyle>())
+if (!savedDrafts) setShareData('polygonLayerDrafts', drafts)
+
+const style = ref<PolygonStyle>(createLayerStyle())
+const layers = shallowRef<DasPolygonLayer[]>([])
+const currentLayer = computed(() => layers.value.find(layer => layer.id === lastLayerId.value))
+const editing = ref(false)
+const editingLayerId = ref('')
+const busy = ref(false)
+const status = ref('')
+let revision = 0
 
 const materialModeLabel = computed(() =>
-  layerParams.value.enableCustomMaterial ? 'Band 材质模式' : '图片纹理模式'
+  style.value.enableCustomMaterial ? 'Band 材质模式' : '图片纹理模式'
 )
 
-const buildLayerConfig = () => {
+async function run(operation: () => unknown) {
+  if (!ready.value) return
+  status.value = ''
+  try {
+    await operation()
+  } catch (error) {
+    status.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+function buildLayerConfig(source = style.value) {
   const config: Record<string, any> = {
-    color: layerParams.value.color,
-    enableDepthTest: layerParams.value.enableDepthTest,
-    lightIntensity: layerParams.value.lightIntensity,
-    enableCustomMaterial: layerParams.value.enableCustomMaterial
+    color: [...source.color],
+    enableDepthTest: source.enableDepthTest,
+    lightIntensity: source.lightIntensity,
+    enableCustomMaterial: source.enableCustomMaterial,
   }
-
-  if (layerParams.value.enableCustomMaterial) {
-    config.bandUVScale = layerParams.value.bandUVScale
-    config.bandRotateAngle = layerParams.value.bandRotateAngle
-    config.bandTextureStripWidthRatio = layerParams.value.bandTextureStripWidthRatio
-  } else if (layerParams.value.texturePath) {
-    config.texturePath = layerParams.value.texturePath
-    config.unitUV2World = layerParams.value.unitUV2World
+  if (source.enableCustomMaterial) {
+    config.bandUVScale = source.bandUVScale
+    config.bandRotateAngle = source.bandRotateAngle
+    config.bandTextureStripWidthRatio = source.bandTextureStripWidthRatio
   } else {
-    config.unitUV2World = layerParams.value.unitUV2World
+    if (source.texturePath) config.texturePath = source.texturePath
+    config.unitUV2World = source.unitUV2World
   }
-
   return config
 }
 
-const createLayer = async () => {
+watch(currentLayer, layer => {
+  if (!layer) {
+    style.value = createLayerStyle()
+    return
+  }
+  if (!drafts.has(layer.id)) drafts.set(layer.id, createLayerStyle())
+  style.value = drafts.get(layer.id)!
+}, { flush: 'sync' })
+
+async function finishEditingIfActive(request: number) {
+  if (!editing.value) return true
   await requestUE(DasPointEditTool.className, 'finishTool')
-  isToolActive.value = false
-  const result = await DasPolygonLayer.createInstance({ param: buildLayerConfig() })
-  if (result?.id) {
-    currentLayer.value = result
-    currentLayerId.value = result.id
-    layerVisible.value = true
-    textureStatus.value = layerParams.value.enableCustomMaterial
-      ? '当前为 Band 材质模式'
-      : (layerParams.value.texturePath
-        ? `待应用图片: ${layerParams.value.texturePath}，当前 UV 世界长度: ${layerParams.value.unitUV2World}cm`
-        : `图片纹理模式，等待输入图片路径，当前 UV 世界长度: ${layerParams.value.unitUV2World}cm`)
+  if (request !== revision) return false
+  editing.value = false
+  editingLayerId.value = ''
+  return true
+}
+
+async function createLayer() {
+  const request = ++revision
+  busy.value = true
+  try {
+    if (!await finishEditingIfActive(request)) return
+    const snapshot = createLayerStyle(style.value)
+    const layer = await DasPolygonLayer.createInstance({ param: buildLayerConfig(snapshot) })
+    if (!layer?.id) throw new Error('UE 未返回新建的多边形图层 ID。')
+    drafts.set(layer.id, snapshot)
+    if (request !== revision) return
+    layers.value = [...layers.value.filter(item => item.id !== layer.id), layer]
+    lastLayerId.value = layer.id
+    status.value = `已创建多边形图层 ${layer.id}，点击“编辑点位”可在视口中添加或修改顶点。`
+  } finally {
+    if (request === revision) busy.value = false
   }
 }
 
-const editLayer = async () => {
-  if (!currentLayer.value) return
-  await requestUE(DasPointEditTool.className, 'editLayer', { layer: currentLayer.value.writeObjectInfo() })
-  await requestUE(DasPointEditTool.className, 'setToCurrent')
-  isToolActive.value = true
+async function startEditPoints() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    await requestUE(DasPointEditTool.className, 'editLayer', { layer: layer.writeObjectInfo() })
+    await requestUE(DasPointEditTool.className, 'setToCurrent')
+    if (request !== revision) return
+    editing.value = true
+    editingLayerId.value = layer.id
+    status.value = `正在编辑图层 ${layer.id} 的点位，请在视口中点击添加或调整顶点。`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-const stopTool = async () => {
-  await requestUE(DasPointEditTool.className, 'finishTool')
-  isToolActive.value = false
+async function stopEditPoints() {
+  const request = ++revision
+  busy.value = true
+  try {
+    await requestUE(DasPointEditTool.className, 'finishTool')
+    if (request !== revision) return
+    editing.value = false
+    editingLayerId.value = ''
+    status.value = '已停止点位编辑。'
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-const locateLayer = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.flyToThis()
+function toggleEditPoints() {
+  return editing.value ? stopEditPoints() : startEditPoints()
 }
 
-const toggleLayerVisibility = async () => {
-  if (!currentLayer.value) return
-  const visible = !layerVisible.value
-  await requestUE(currentLayer.value.className, 'setVisible', { id: currentLayer.value.id, visible })
-  layerVisible.value = visible
+async function refreshLayers() {
+  const request = ++revision
+  busy.value = true
+  try {
+    const root = await DasGroupLayer.getRoot() as DasGroupLayer | null
+    if (request !== revision || !root?.id) return
+    const children = await root.getAllLayer()
+    if (request !== revision) return
+    const found: Array<DasPolygonLayer | null> = await Promise.all(children.map(async (child: any) => {
+      if (child.getClassName() !== 'DasPolygonLayer' && await child.requestClassName() !== 'DasPolygonLayer') return null
+      const layer = new DasPolygonLayer()
+      layer.id = child.id
+      return layer
+    }))
+    if (request !== revision) return
+    layers.value = found.filter((item): item is DasPolygonLayer => Boolean(item))
+    if (editing.value && !layers.value.some(item => item.id === editingLayerId.value)) {
+      await requestUE(DasPointEditTool.className, 'finishTool').catch(() => {})
+      if (request !== revision) return
+      editing.value = false
+      editingLayerId.value = ''
+    }
+    if (!currentLayer.value) lastLayerId.value = layers.value[0]?.id || ''
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-const deleteLayer = async () => {
-  if (!currentLayer.value) return
-  if (isToolActive.value) await stopTool()
-  await requestUE(currentLayer.value.className, 'removeInstance', { id: currentLayer.value.id })
-  currentLayerId.value = ''
-  currentLayer.value = null
-  layerVisible.value = true
-  isToolActive.value = false
-  textureStatus.value = '未设置图片'
+async function handleLayerChange() {
+  if (!editing.value) return
+  await stopEditPoints()
 }
 
-const updateColor = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setColor(layerParams.value.color)
+async function copyLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    if (!await finishEditingIfActive(request)) return
+    const all = await layer.getAll() as Record<string, any>
+    if (request !== revision) return
+    const copied = await DasPolygonLayer.createInstance({ param: all })
+    if (!copied?.id) throw new Error('UE 复制多边形图层失败。')
+    drafts.set(copied.id, createLayerStyle({ ...style.value, ...all }))
+    if (request !== revision) return
+    layers.value = [...layers.value.filter(item => item.id !== copied.id), copied]
+    lastLayerId.value = copied.id
+    status.value = `已复制生成多边形图层 ${copied.id}`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-const updateDepthTest = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setDepthTest(layerParams.value.enableDepthTest)
+async function loadFromLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    const all = await layer.getAll() as Partial<PolygonStyle>
+    if (request !== revision || currentLayer.value !== layer) return
+    const next = createLayerStyle({ ...style.value, ...all })
+    drafts.set(layer.id, next)
+    style.value = drafts.get(layer.id)!
+    status.value = `已读取图层 ${layer.id} 的属性。`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-const updateLightIntensity = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setLightIntensity(layerParams.value.lightIntensity)
+async function deleteLayer() {
+  const layer = currentLayer.value
+  if (!layer) return
+  const request = ++revision
+  busy.value = true
+  try {
+    if (!await finishEditingIfActive(request)) return
+    if (!isUESuccess(await layer.removeInstance(undefined))) throw new Error('UE 删除多边形图层失败。')
+    drafts.delete(layer.id)
+    if (request !== revision) return
+    layers.value = layers.value.filter(item => item.id !== layer.id)
+    lastLayerId.value = layers.value[0]?.id || ''
+    status.value = `已删除多边形图层 ${layer.id}`
+  } finally {
+    if (request === revision) busy.value = false
+  }
 }
 
-const updateEnableCustomMaterial = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.setEnableCustomMaterial(layerParams.value.enableCustomMaterial)
-  textureStatus.value = layerParams.value.enableCustomMaterial
-    ? '已切换到 Band 材质模式'
-    : (layerParams.value.texturePath
-      ? `已切换到图片纹理模式，当前图片路径: ${layerParams.value.texturePath}，UV 世界长度: ${layerParams.value.unitUV2World}cm`
-      : `已切换到图片纹理模式，请输入图片路径，当前 UV 世界长度: ${layerParams.value.unitUV2World}cm`)
+function locateLayer() {
+  return currentLayer.value?.flyToThis()
 }
 
-const updateTexture = async () => {
+function showLayer(visible: boolean) {
+  return currentLayer.value?.setVisible(visible)
+}
+
+const applyColor = () => currentLayer.value?.setColor([...style.value.color])
+const applyDepthTest = () => currentLayer.value?.setDepthTest(style.value.enableDepthTest)
+const applyLightIntensity = () => currentLayer.value?.setLightIntensity(style.value.lightIntensity)
+
+async function applyEnableCustomMaterial() {
   if (!currentLayer.value) return
-  if (layerParams.value.enableCustomMaterial) {
-    textureStatus.value = '请先关闭自定义材质，再应用图片'
+  await currentLayer.value.setEnableCustomMaterial(style.value.enableCustomMaterial)
+  status.value = style.value.enableCustomMaterial ? '已切换到 Band 材质模式。' : '已切换到图片纹理模式。'
+}
+
+async function applyTexture() {
+  if (!currentLayer.value) return
+  if (style.value.enableCustomMaterial) {
+    status.value = '请先关闭自定义材质，再应用图片。'
     return
   }
-  if (!layerParams.value.texturePath.trim()) {
-    textureStatus.value = '图片路径为空，请先输入 texturePath'
+  if (!style.value.texturePath.trim()) {
+    status.value = '图片路径为空，请先输入纹理路径。'
     return
   }
-  await currentLayer.value.setTexture(layerParams.value.texturePath)
-  textureStatus.value = `已应用图片: ${layerParams.value.texturePath}，UV 世界长度: ${layerParams.value.unitUV2World}cm`
+  await currentLayer.value.setTexture(style.value.texturePath)
+  status.value = `已应用图片: ${style.value.texturePath}`
 }
 
-const updateUnitUV2World = async () => {
+async function applyUnitUV2World() {
   if (!currentLayer.value) return
-  if (layerParams.value.enableCustomMaterial) {
-    textureStatus.value = '请先关闭自定义材质，再设置 UV 单位对应世界长度'
+  if (style.value.enableCustomMaterial) {
+    status.value = '请先关闭自定义材质，再设置 UV 世界长度。'
     return
   }
-  await currentLayer.value.setUnitUV2World(layerParams.value.unitUV2World)
-  textureStatus.value = `已设置 UV 世界长度: ${layerParams.value.unitUV2World}cm`
+  await currentLayer.value.setUnitUV2World(style.value.unitUV2World)
 }
 
-const updateBandMaterial = async () => {
-  if (!currentLayer.value || !layerParams.value.enableCustomMaterial) return
-  await currentLayer.value.UpdateBandMaterial({
-    bandUVScale: layerParams.value.bandUVScale,
-    bandRotateAngle: layerParams.value.bandRotateAngle,
-    bandTextureStripWidthRatio: layerParams.value.bandTextureStripWidthRatio
+function applyBandMaterial() {
+  if (!currentLayer.value || !style.value.enableCustomMaterial) return
+  return currentLayer.value.UpdateBandMaterial({
+    bandUVScale: style.value.bandUVScale,
+    bandRotateAngle: style.value.bandRotateAngle,
+    bandTextureStripWidthRatio: style.value.bandTextureStripWidthRatio,
   })
 }
 
-const updateAll = async () => {
-  if (!currentLayer.value) return
-  await currentLayer.value.updateAll(buildLayerConfig())
-}
-onViewerSessionLeave(() => {
-  if (isToolActive.value) return requestUE(DasPointEditTool.className, 'finishTool')
+const applyAll = () => currentLayer.value?.updateAll(buildLayerConfig())
+
+watch(ready, connected => {
+  if (connected) {
+    void run(refreshLayers)
+  } else {
+    revision++
+    layers.value = []
+    editing.value = false
+    editingLayerId.value = ''
+    busy.value = false
+  }
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  revision++
+  if (editing.value && ready.value) {
+    void requestUE(DasPointEditTool.className, 'finishTool').catch(console.error)
+  }
 })
 </script>
 
 <template>
   <div>
-    <div class="title">多边形图层控制</div>
-    <div class="split_line"></div>
+    <section class="control-section">
+      <h4>创建与选择图层</h4>
+      <el-select v-if="layers.length" v-model="lastLayerId" :disabled="busy" aria-label="选择多边形图层"
+        @change="run(handleLayerChange)">
+        <el-option v-for="layer in layers" :key="layer.id" :label="String(layer.id)" :value="layer.id" />
+      </el-select>
+      <p v-else class="hint">{{ !ready ? '连接 UE 后可创建或查看场景中的多边形图层。' :
+        busy ? '正在读取多边形图层…' : '当前没有多边形图层。先点击“创建图层”，再点击“编辑点位”在视口中绘制或调整顶点。' }}</p>
+      <el-button type="primary" :disabled="!ready || busy" @click="run(createLayer)">创建图层</el-button>
+      <el-button :disabled="!ready || busy" @click="run(refreshLayers)">刷新图层</el-button>
+    </section>
 
-    <div class="control-group">
-      <el-button type="success" @click="createLayer" style="margin: 10px;">
-        创建图层
-      </el-button>
+    <section class="control-section">
+      <h4>点位编辑与图层操作</h4>
+      <p class="hint">使用 DasPointEditTool 在视口中点击添加、拖动或删除当前图层的顶点。</p>
+      <el-button :type="editing ? 'warning' : 'primary'" :disabled="!ready || busy || (!currentLayer && !editing)"
+        @click="run(toggleEditPoints)">{{ editing ? '停止编辑' : '编辑点位' }}</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(locateLayer)">定位</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(copyLayer)">复制图层</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(loadFromLayer)">读取属性</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(() => showLayer(true))">显示</el-button>
+      <el-button :disabled="!currentLayer || busy" @click="run(() => showLayer(false))">隐藏</el-button>
+      <el-button :disabled="!currentLayer || busy" type="danger" @click="run(deleteLayer)">删除图层</el-button>
+    </section>
 
-      <el-button type="warning" @click="editLayer" :disabled="!currentLayer" style="margin: 10px;">
-        编辑图层
-      </el-button>
+    <p v-if="status" class="status-panel" role="status">{{ status }}</p>
 
-      <el-button type="danger" @click="stopTool" :disabled="!isToolActive" style="margin: 10px;">
-        停止工具
-      </el-button>
-    </div>
-
-    <div class="layer-control-group">
-      <el-button type="primary" @click="locateLayer" :disabled="!currentLayer" style="margin: 10px;">
-        定位图层
-      </el-button>
-
-      <el-button
-        :type="layerVisible ? 'warning' : 'success'"
-        @click="toggleLayerVisibility"
-        :disabled="!currentLayer"
-        style="margin: 10px;">
-        {{ layerVisible ? '隐藏图层' : '显示图层' }}
-      </el-button>
-
-      <el-button type="danger" @click="deleteLayer" :disabled="!currentLayer" style="margin: 10px;">
-        删除图层
-      </el-button>
-    </div>
-
-    <div class="params-group">
-      <h4 style="color: #E1BB82; margin: 10px 0; font-size: 14px; border-bottom: 1px solid rgba(225,187,130,0.4); padding-bottom: 5px;">图层属性</h4>
-
-      <el-form-item label="颜色 RGBA" class="ruihua">
-        <div class="rgba-row">
-          <el-input-number v-model="layerParams.color[0]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 4px;" :controls="false" placeholder="R" />
-          <el-input-number v-model="layerParams.color[1]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 4px;" :controls="false" placeholder="G" />
-          <el-input-number v-model="layerParams.color[2]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 4px;" :controls="false" placeholder="B" />
-          <el-input-number v-model="layerParams.color[3]" :min="0" :max="1" :step="0.1" style="width: 80px; margin-right: 8px;" :controls="false" placeholder="A" />
-          <el-button size="small" @click="updateColor" :disabled="!currentLayer">应用</el-button>
-        </div>
+    <el-form class="control-section" :disabled="!currentLayer || busy">
+      <h4>图层属性</h4>
+      <el-form-item label="颜色 RGBA">
+        <ColorPicker v-model="style.color" format="tuple" aria-label="多边形颜色" @change="run(applyColor)" />
+      </el-form-item>
+      <el-form-item label="深度测试">
+        <el-switch v-model="style.enableDepthTest" @change="run(applyDepthTest)" />
+      </el-form-item>
+      <el-form-item label="光照强度">
+        <el-input-number v-model="style.lightIntensity" :step="0.1" @change="run(applyLightIntensity)" />
+      </el-form-item>
+      <el-form-item label="自定义材质">
+        <el-switch v-model="style.enableCustomMaterial" @change="run(applyEnableCustomMaterial)" />
+        <span class="mode-label">{{ materialModeLabel }}</span>
       </el-form-item>
 
-      <el-form-item label="深度测试" class="ruihua">
-        <el-switch
-          v-model="layerParams.enableDepthTest"
-          active-text="开启"
-          inactive-text="关闭"
-          active-color="#E1BB82"
-          style="margin-left: 15px;"
-          :disabled="!currentLayer"
-          @change="updateDepthTest" />
-      </el-form-item>
-
-      <el-form-item label="光照强度" class="ruihua">
-        <el-input-number
-          v-model="layerParams.lightIntensity"
-          :min="0"
-          :max="100"
-          :step="0.1"
-          style="width: 150px;"
-          :disabled="!currentLayer"
-          @change="updateLightIntensity" />
-      </el-form-item>
-
-      <div class="material-section">
-        <h4 class="section-title">材质 / 图片演示</h4>
-        <p class="section-hint">图片纹理流程：1. 关闭自定义材质 2. 输入图片纹理路径 3. 设置 UV单位对应世界长度 4. 点击“应用图片”</p>
-        <p class="section-hint">项目根目录已在运行时保存：{{ getProjectRootPath() }}</p>
-        <p class="section-hint">说明：100cm 对应 UV 0~1。数值越大，纹理越密；数值越小，纹理越大。</p>
-
-        <el-form-item label="当前模式" class="ruihua">
-          <span class="mode-badge" :class="{ image: !layerParams.enableCustomMaterial }">{{ materialModeLabel }}</span>
+      <template v-if="style.enableCustomMaterial">
+        <el-form-item label="Band UV Scale">
+          <el-input-number v-model="style.bandUVScale" :step="1" @change="run(applyBandMaterial)" />
         </el-form-item>
-
-        <el-form-item label="自定义材质" class="ruihua">
-          <el-switch
-            v-model="layerParams.enableCustomMaterial"
-            active-text="开启"
-            inactive-text="关闭"
-            active-color="#E1BB82"
-            style="margin-left: 15px;"
-            :disabled="!currentLayer"
-            @change="updateEnableCustomMaterial" />
+        <el-form-item label="Band Rotate">
+          <el-input-number v-model="style.bandRotateAngle" :step="0.1" @change="run(applyBandMaterial)" />
         </el-form-item>
-
-        <el-form-item label="图片纹理路径" class="ruihua">
-          <div class="image-row">
-            <el-input
-              v-model="layerParams.texturePath"
-              placeholder="关闭自定义材质后，输入 texturePath"
-              style="width: 320px;"
-              :disabled="!currentLayer" />
-            <el-button size="small" @click="updateTexture" :disabled="!currentLayer" style="margin-left: 8px;">
-              应用图片
-            </el-button>
-          </div>
+        <el-form-item label="Band Strip Ratio">
+          <el-input-number v-model="style.bandTextureStripWidthRatio" :step="0.01" @change="run(applyBandMaterial)" />
         </el-form-item>
-
-        <el-form-item label="UV单位对应世界长度(cm)" class="ruihua">
-          <div class="image-row">
-            <el-input-number
-              v-model="layerParams.unitUV2World"
-              :min="1"
-              :max="100000"
-              :step="10"
-              style="width: 180px;"
-              :disabled="!currentLayer"
-              @change="updateUnitUV2World" />
-            <el-button size="small" @click="updateUnitUV2World" :disabled="!currentLayer" style="margin-left: 8px;">
-              应用 UV 长度
-            </el-button>
-          </div>
-        </el-form-item>
-
-        <p v-if="layerParams.enableCustomMaterial" class="image-tip">当前是 Band 材质模式。要演示图片贴图，请先关闭自定义材质。</p>
-        <p v-else class="image-tip success">当前是图片纹理模式，可直接输入 texturePath、设置 UV 世界长度并应用图片。</p>
-        <p class="texture-status">{{ textureStatus }}</p>
-      </div>
-
-      <template v-if="layerParams.enableCustomMaterial">
-        <div class="material-section">
-          <h4 class="section-title">Band 材质参数</h4>
-        <el-form-item label="Band UV Scale" class="ruihua">
-          <el-input-number
-            v-model="layerParams.bandUVScale"
-            :min="1"
-            :max="10000"
-            :step="1"
-            style="width: 150px;"
-            :disabled="!currentLayer"
-            @change="updateBandMaterial" />
-        </el-form-item>
-
-        <el-form-item label="Band Rotate" class="ruihua">
-          <el-input-number
-            v-model="layerParams.bandRotateAngle"
-            :min="-6.2832"
-            :max="6.2832"
-            :step="0.1"
-            style="width: 150px;"
-            :disabled="!currentLayer"
-            @change="updateBandMaterial" />
-        </el-form-item>
-
-        <el-form-item label="Band Strip Ratio" class="ruihua">
-          <div class="text-row">
-            <el-input-number
-              v-model="layerParams.bandTextureStripWidthRatio"
-              :min="0"
-              :max="1"
-              :step="0.01"
-              style="width: 150px;"
-              :disabled="!currentLayer"
-              @change="updateBandMaterial" />
-            <el-button size="small" @click="updateBandMaterial" :disabled="!currentLayer" style="margin-left: 8px;">
-              应用
-            </el-button>
-          </div>
-        </el-form-item>
-        </div>
       </template>
 
-      <div style="margin: 10px 0 0 15px;">
-        <el-button type="primary" @click="updateAll" :disabled="!currentLayer">批量更新图层</el-button>
-      </div>
-    </div>
+      <template v-else>
+        <p class="hint">项目根目录：{{ getProjectRootPath() }}（100cm 对应 UV 0~1）</p>
+        <el-form-item label="图片纹理路径">
+          <el-input v-model="style.texturePath" class="path-input" placeholder="本地路径或 http(s)://URL" />
+          <el-button @click="run(applyTexture)">应用图片</el-button>
+        </el-form-item>
+        <el-form-item label="UV世界长度(cm)">
+          <el-input-number v-model="style.unitUV2World" :step="10" @change="run(applyUnitUV2World)" />
+        </el-form-item>
+      </template>
 
-    <div class="status-panel" :class="{ active: isToolActive }">
-      <p>工具状态: {{ isToolActive ? '已激活，当前正在编辑多边形点位' : '未激活' }}</p>
-      <p>材质模式: {{ materialModeLabel }}</p>
-      <p>图片路径: {{ layerParams.texturePath || '未填写' }}</p>
-      <p>UV 世界长度: {{ layerParams.unitUV2World }}cm</p>
-      <p>图片状态: {{ textureStatus }}</p>
-      <p v-if="currentLayerId">图层 ID: {{ currentLayerId }}</p>
-    </div>
+      <el-button @click="run(applyAll)">批量应用图层样式</el-button>
+    </el-form>
   </div>
 </template>
 
-<style lang="scss" scoped>
-.control-group, .layer-control-group, .params-group {
-  margin: 15px 0;
-}
-
-.rgba-row, .text-row, .image-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.material-section {
-  margin: 16px 0;
-  padding: 12px 15px;
-  border: 1px solid rgba(225, 187, 130, 0.2);
-  border-radius: 6px;
-  background: rgba(225, 187, 130, 0.05);
-}
-
-.section-title {
-  margin: 0 0 8px 0;
-  color: #e1bb82;
-  font-size: 14px;
-}
-
-.section-hint, .image-tip, .texture-status {
-  margin: 6px 0 10px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.image-tip.success {
-  color: #b7e4a1;
-}
-
-.texture-status {
-  color: #e1bb82;
-}
-
-.mode-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(225, 187, 130, 0.18);
-  color: #e1bb82;
-  font-size: 12px;
-
-  &.image {
-    background: rgba(103, 194, 58, 0.18);
-    color: #b7e4a1;
-  }
-}
-
-.status-panel {
-  padding: 10px;
-  margin: 10px;
-  border-radius: 5px;
-  background: rgba(225, 187, 130, 0.1);
-  color: #e1bb82;
-
-  &.active {
-    background: rgba(225, 187, 130, 0.2);
-  }
-}
+<style scoped>
+.path-input { width: 240px; }
+.mode-label { margin-left: 8px; }
 </style>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { inject, ref, computed, onMounted } from 'vue'
+import { inject, ref, onMounted } from 'vue'
 import { ShowModel } from '../utils/showModelSettings'
+import ColorPicker from './ColorPicker.vue'
+import type { ColorObject } from '../utils/color.js'
 
 // 模式状态
 const isWhiteModelEnabled = ref(false)
@@ -13,13 +15,8 @@ const isPostProcessEnabled = ref(false)
 // 法线反转值（0-1）
 const normalInverse = ref(0)
 
-// 颜色状态（用户友好的 0-255 范围）
-const displayColor = ref({
-  r: 255,
-  g: 255,
-  b: 255,
-  a: 100
-})
+// 颜色状态（UE 0-1 RGBA）
+const pureColor = ref<ColorObject>({ r: 1, g: 1, b: 1, a: 1 })
 
 // 加载状态
 const isLoadingWhiteModel = ref(false)
@@ -30,24 +27,6 @@ const isLoadingGenerateNormal = ref(false)
 const isLoadingPostProcess = ref(false)
 const isLoadingNormalInverse = ref(false)
 const isLoadingColor = ref(false)
-
-// 颜色范围转换工具（255→1）
-const convertToUEColor = () => {
-  return {
-    r: displayColor.value.r / 255,
-    g: displayColor.value.g / 255,
-    b: displayColor.value.b / 255,
-    a: displayColor.value.a / 100
-  }
-}
-
-// 计算颜色预览样式
-const previewStyle = computed(() => {
-  const { r, g, b, a } = displayColor.value
-  return {
-    backgroundColor: `rgba(${r}, ${g}, ${b}, ${a / 100})`
-  }
-})
 
 // 切换白膜模式
 const toggleWhiteModel = async (newState: boolean) => {
@@ -166,7 +145,7 @@ const applyPureColor = async () => {
 
   isLoadingColor.value = true
   try {
-    const ueColor = convertToUEColor()
+    const ueColor = { ...pureColor.value }
     await ShowModel.SetPureColor(ueColor)
     console.log('纯色已应用:', ueColor)
   } catch (error) {
@@ -177,18 +156,18 @@ const applyPureColor = async () => {
 }
 
 // 颜色预设
-const colorPresets = [
-  { name: '白色', r: 255, g: 255, b: 255, a: 100 },
-  { name: '灰色', r: 128, g: 128, b: 128, a: 100 },
-  { name: '黑色', r: 0, g: 0, b: 0, a: 100 },
-  { name: '红色', r: 255, g: 0, b: 0, a: 100 },
-  { name: '绿色', r: 0, g: 255, b: 0, a: 100 },
-  { name: '蓝色', r: 0, g: 0, b: 255, a: 100 }
+const colorPresets: Array<{ name: string; color: ColorObject }> = [
+  { name: '白色', color: { r: 1, g: 1, b: 1, a: 1 } },
+  { name: '灰色', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 } },
+  { name: '黑色', color: { r: 0, g: 0, b: 0, a: 1 } },
+  { name: '红色', color: { r: 1, g: 0, b: 0, a: 1 } },
+  { name: '绿色', color: { r: 0, g: 1, b: 0, a: 1 } },
+  { name: '蓝色', color: { r: 0, g: 0, b: 1, a: 1 } }
 ]
 
 // 应用预设颜色
 const applyPreset = async (preset: typeof colorPresets[0]) => {
-  displayColor.value = { ...preset }
+  pureColor.value = { ...preset.color }
   await applyPureColor()
 }
 
@@ -333,40 +312,22 @@ onMounted(async () => {
       </div>
 
       <div class="color-controls">
-        <div class="color-preview" :style="previewStyle">
-          <span class="preview-label">预览</span>
+        <div class="color-picker-row">
+          <ColorPicker
+            v-model="pureColor"
+            format="object"
+            :disabled="isLoadingColor"
+            aria-label="模型纯色"
+            @change="applyPureColor"
+          />
+          <el-button
+            type="primary"
+            :loading="isLoadingColor"
+            @click="applyPureColor"
+          >
+            应用颜色
+          </el-button>
         </div>
-
-        <div class="sliders">
-          <div class="slider-item red">
-            <label>R: {{ displayColor.r }}</label>
-            <el-slider v-model="displayColor.r" :min="0" :max="255" />
-          </div>
-
-          <div class="slider-item green">
-            <label>G: {{ displayColor.g }}</label>
-            <el-slider v-model="displayColor.g" :min="0" :max="255" />
-          </div>
-
-          <div class="slider-item blue">
-            <label>B: {{ displayColor.b }}</label>
-            <el-slider v-model="displayColor.b" :min="0" :max="255" />
-          </div>
-
-          <div class="slider-item alpha">
-            <label>A: {{ displayColor.a }}%</label>
-            <el-slider v-model="displayColor.a" :min="0" :max="100" />
-          </div>
-        </div>
-
-        <el-button
-          type="primary"
-          :loading="isLoadingColor"
-          @click="applyPureColor"
-          class="apply-button"
-        >
-          🎨 应用颜色
-        </el-button>
 
         <div class="preset-buttons">
           <el-button
@@ -402,8 +363,7 @@ onMounted(async () => {
         <div class="usage-tips">
           <p><strong>使用提示：</strong></p>
           <p>• 白膜和线框模式可以同时启用</p>
-          <p>• 颜色范围：RGB 0-255，Alpha 0-100%</p>
-          <p>• 颜色会自动转换为 UE 的 0-1 范围</p>
+          <p>• 通过取色板选择颜色与透明度后会自动转换为 UE 的 0-1 范围并应用</p>
           <p>• 使用预设按钮快速应用常用颜色</p>
         </div>
       </div>
@@ -480,63 +440,19 @@ onMounted(async () => {
 .color-controls {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 
-  .color-preview {
-    width: 60px;
-    height: 60px;
-    border: 2px solid rgba(225, 187, 130, 0.3);
-    border-radius: 8px;
+  .color-picker-row {
     display: flex;
     align-items: center;
-    justify-content: center;
-    background-image:
-      linear-gradient(45deg, #ccc 25%, transparent 25%),
-      linear-gradient(-45deg, #ccc 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, #ccc 75%),
-      linear-gradient(-45deg, transparent 75%, #ccc 75%);
-    background-size: 10px 10px;
-    background-position: 0 0, 0 5px, 5px -5px, -5px 0px;
-    margin: 0 auto;
-
-    .preview-label {
-      font-size: 12px;
-      color: rgba(0, 0, 0, 0.5);
-      text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
-      font-weight: 600;
-    }
-  }
-
-  .sliders {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-
-    .slider-item {
-      label {
-        display: block;
-        margin-bottom: 4px;
-        font-size: 14px;
-        font-weight: 500;
-      }
-
-      &.red label { color: #f56c6c; }
-      &.green label { color: #67c23a; }
-      &.blue label { color: #409eff; }
-      &.alpha label { color: #909399; }
-    }
-  }
-
-  .apply-button {
-    width: 100%;
-    font-weight: 600;
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
   .preset-buttons {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    justify-content: center;
   }
 }
 

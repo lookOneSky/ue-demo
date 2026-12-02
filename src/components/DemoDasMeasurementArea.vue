@@ -3,6 +3,8 @@ import { onViewerSessionLeave } from '../utils/onViewerSessionLeave'
 import { requestUE } from '../utils/demoRpc.js'
 import { ref, reactive } from 'vue'
 import { DasToolMeasurementArea } from './lib/Tool/DasToolMeasurementArea.js'
+import ColorPicker from './ColorPicker.vue'
+import { toColorTuple, type ColorTuple } from '../utils/color.js'
 
 const tool = new DasToolMeasurementArea()
 const isToolActive = ref(false)
@@ -19,18 +21,8 @@ const colorOptions = [
   { label: '标签背景', key: 'labelBackgroundColor' },
   { label: '裁剪三角面', key: 'clipMeshColor' }
 ]
-const colors = reactive<Record<string, string>>({})
+const colors = reactive<Record<string, ColorTuple>>({})
 const lineStyle = reactive({ thickness: 2, ghostAlpha: 1, showLabels: true, showClipMesh: true })
-
-// rgba字符串转[r,g,b,a]（0-1）
-const rgbaToArray = (rgba: string) => {
-  const [r, g, b, a = 1] = (rgba.match(/[\d.]+/g) || []).map(Number)
-  return [r / 255, g / 255, b / 255, a]
-}
-
-// [r,g,b,a]（0-1）转rgba字符串
-const arrayToRgba = (c: number[]) =>
-  `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${c[3] ?? 1})`
 
 const startTool = async () => {
   await requestUE(tool.className, 'setToCurrent')
@@ -71,13 +63,13 @@ const clearAccurateResult = async () => {
 // 设置单个颜色
 const setColor = async (key: string) => {
   if (!colors[key]) return
-  await requestUE(tool.className, 'setColors', { [key]: rgbaToArray(colors[key]) })
+  await requestUE(tool.className, 'setColors', { [key]: [...colors[key]] })
 }
 
 // 从UE读取全部样式
 const loadStyle = async () => {
   await tool.getColors((result: any) => {
-    colorOptions.forEach(o => { if (result?.[o.key]) colors[o.key] = arrayToRgba(result[o.key]) })
+    colorOptions.forEach(o => { if (result?.[o.key]) colors[o.key] = toColorTuple(result[o.key]) })
   })
   await tool.getLineThickness((result: any) => { lineStyle.thickness = result?.thickness ?? lineStyle.thickness })
   await tool.getGhostLineAlpha((result: any) => { lineStyle.ghostAlpha = result?.ghostAlpha ?? lineStyle.ghostAlpha })
@@ -137,7 +129,7 @@ onViewerSessionLeave(() => {
     <div class="result">
       <p>样式设置：</p>
       <el-form-item v-for="o in colorOptions" :key="o.key" :label="o.label">
-        <el-color-picker v-model="colors[o.key]" show-alpha color-format="rgb" @change="setColor(o.key)"></el-color-picker>
+        <ColorPicker v-model="colors[o.key]" format="tuple" :aria-label="o.label" @change="setColor(o.key)" />
       </el-form-item>
       <el-form-item label="线条粗细">
         <el-input-number v-model="lineStyle.thickness" :min="1" :step="1" @change="requestUE(tool.className, 'setLineThickness', { thickness: lineStyle.thickness })"></el-input-number>
