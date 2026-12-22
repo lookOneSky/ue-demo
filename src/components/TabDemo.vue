@@ -50,7 +50,7 @@ const selected = ref('camera-universal')
 const path = computed(() => paths.get(selected.value)!)
 const entry = computed(() => path.value[path.value.length - 1]!)
 const component = computed(() => panels['./' + entry.value.file + '.vue'])
-const camera = computed(() => selected.value === 'camera-universal')
+const camera = computed(() => ['camera-universal', 'camera-view-setting'].includes(selected.value))
 // These panels already gate their UE commands and offer local actions before connection.
 const handlesOffline = computed(() => camera.value || [
   'polylineLayer', 'fitEarthPolylineLayer', 'splineLayer',
@@ -526,10 +526,12 @@ onBeforeUnmount(() => {
                 </div>
               </header>
               <p v-if="!ready && !handlesOffline" class="panel-connection-note">连接 UE 场景后即可操作参数。</p>
-              <div ref="parameterBody" class="demo-panel-content" :class="{ 'legacy-panel': !camera }" :inert="!handlesOffline && !ready">
-                <component v-if="camera" :is="component" ref="cameraPanel" :ready="ready" @snippet="snippet = $event" @result="onCameraResult" />
-                <component v-else-if="selected === 'dasWebAssembly'" :is="component" @result="onCameraResult" />
-                <component v-else :is="component" :key="handlesOffline ? selected : selected + sessionNumber" />
+              <div ref="parameterBody" class="demo-panel-content">
+                <component v-if="camera" :is="component" ref="cameraPanel" :ready="ready" :mode="selected === 'camera-universal' ? 'info' : 'view'" @snippet="snippet = $event" @result="onCameraResult" />
+                <div v-else class="legacy-panel" :inert="!handlesOffline && !ready">
+                  <component v-if="selected === 'dasWebAssembly'" :is="component" @result="onCameraResult" />
+                  <component v-else :is="component" :key="handlesOffline ? selected : selected + sessionNumber" />
+                </div>
               </div>
             </section>
           </div>

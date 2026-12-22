@@ -16,59 +16,58 @@ function group(id: string, name: string, children: CatalogNode[]): CatalogNode {
 }
 
 export const demoCatalog: CatalogNode[] = [
-  group('camera', '相机与漫游', [
-    group('viewpoints', '视点与飞行', [
-      example('camera-universal', '相机控制', 'DemoCamera', 'Camera', '控制三维场景中的相机位置、观察方向与飞行时间。'),
-      example('camera-fly-to-target', '目标点屏幕偏移飞行', 'DemoCameraFlyToTarget', 'Camera'),
-      example('caveCameraLook', '洞窟内相机定位', 'DemoCaveCameraLook', 'DasUtilsCalCircleLook · Camera'),
-    ]),
-    group('operator', '操作器设置', [
+  group('camera', '相机', [
+    group('viewpoints', '信息获取与设置', [
+      example('camera-universal', '相机信息', 'DemoCamera', 'Camera', '读取相机的位置与旋转信息，并回填到视角设置的坐标参数中。'),
+      example('camera-view-setting', '视角设置', 'DemoCamera', 'Camera', '设置相机目标视角，支持指定位置、经纬度自动高程与 UE 内置点位飞行。'),
       example('camera-setting', '操作器切换', 'DemoCameraSetting', 'Scene · DasFreeFlightCamera', '切换通用、人物、自由操作器，并调节自由操作器的移动速度。'),
       example('camera-projection', '投影切换', 'DemoCameraProjection', 'Scene'),
       example('camera-operator-bound', '操作器边界限制', 'DemoCameraOperatorBound', 'Camera', '控制相机边界检查开关与水平圆形限制范围；禁用边界检查时圆形范围暂不生效。'),
       example('camera-operator-setting', '通用操作器控制', 'DemoCameraOperatorSetting', 'Camera', '控制通用操作器 Pawn 启用状态、鼠标滚轮缩放速度倍率与强制近距离平移模式。'),
     ]),
-    group('roaming', '路线漫游与导航', [
+    group('roaming', '相机漫游', [
+      example('camera-fly-to-target', '目标点屏幕偏移飞行', 'DemoCameraFlyToTarget', 'Camera'),
+      example('caveCameraLook', '洞窟内相机定位', 'DemoCaveCameraLook', 'DasUtilsCalCircleLook · Camera'),
       example('cameraRoamingLayer', '相机路径漫游', 'DemoDasCameraRoamingLayer', 'DasCameraRoamingLayer'),
       example('cameraRoamingCircleLayer', '相机环绕漫游', 'DemoDasCameraRoamingCircleLayer', 'DasCameraRoamingCircleLayer'),
       example('splineWalk', '样条行走', 'DemoDasSplineWalk', 'DasSplineWalk'),
       example('watchGuideLine', '引导路线', 'DemoWatchGuideLine', 'WatchGuideLine'),
-      example('compass', '指北针', 'DemoDasCompass', 'DasCompass'),
     ]),
+    example('thirdPersonCamera', '人物换装', 'DemoDasThirdPersonCamera', 'ThirdPersonCamera'),
   ]),
   group('scene', '场景与环境', [
-    group('scene-content', '关卡加载与序列', [
-      example('sceneControl', '关卡加载与切换', 'SceneDemo', 'Scene · Camera'),
-      example('kezierTileset', '克孜尔场景加载', 'DemoDasKezierTileset', 'DasModelTilesetLayer'),
-      example('levelSequence', '关卡序列播放', 'levelSequence', 'LevelSequenceControl'),
+    example('sceneControl', '关卡加载', 'SceneDemo', 'Scene · Camera'),
+    group('scene-settings', '场景设置', [
+      example('compass', '指北针', 'DemoDasCompass', 'DasCompass'),
     ]),
     group('scene-actors', '角色与车辆', [
-      example('thirdPersonCamera', '人物换装', 'DemoDasThirdPersonCamera', 'ThirdPersonCamera'),
       example('carLayer', '车辆图层与运动', 'DemoDasCarLayer', 'DasCarLayer'),
     ]),
-    group('weather-light', '天气与光照', [
+    group('weather-light', '时间天气', [
       example('weather', '天气、季节与降水', 'weatherDemo', 'Weather', '选择雨、雪或雷雨后，可分别调整对应的降水参数。'),
       example('atmosphere', '风场与云雾', 'DemoWeatherAtmosphere', 'Weather'),
       example('sky-light', '时间、日照与夜空', 'DemoWeatherLighting', 'Weather'),
-      example('lightLayer', '灯光图层', 'DemoDasLightLayer', 'DasLightPointLayer · DasLightTorchLayer'),
       example('spotLightTool', '交互聚光灯', 'DemoDasToolSpotLight', 'DasToolSpotLight'),
     ]),
   ]),
-  group('spatial', '空间查询与测量', [
-    group('coordinates', '坐标与空间查询', [
-      example('setOrigin', '场景原点设置', 'DemoDasSetOrigin', 'Scene'),
-      example('screenToWorld', '屏幕坐标转世界坐标', 'DemoScreenToWorld', 'Scene'),
-      example('screenPosInformer', '跟踪点位屏幕坐标', 'ScreenPosInformerDemo', 'ScreenPosInformer'),
-      example('heightQuery', '高度查询', 'DemoDasHeight', 'Scene'),
-      example('informerShape', '区域感应', 'DemoDasInformerShape', 'DasInformerShape'),
-    ]),
-    group('measurement', '空间测量', [
-      example('measurementPoint', '点位测量', 'DemoDasMeasurementPoint', 'DasToolMeasurementPoint'),
-      example('measurementDistance', '距离测量', 'DemoDasMeasurementDistance', 'DasToolMeasurementDistance'),
-      example('measurementDistanceSurface', '表面距离测量', 'DemoDasMeasurementDistanceSurface', 'DasToolMeasurementDistanceSurface'),
-      example('measurementArea', '面积测量', 'DemoDasMeasurementArea', 'DasToolMeasurementArea'),
-      example('measurementAngle', '角度测量', 'DemoDasMeasurementAngle', 'DasToolMeasurementAngle'),
-    ]),
+  group('scene-sequence', '序列控制', [
+    example('levelSequence', '关卡序列播放', 'levelSequence', 'LevelSequenceControl'),
+  ]),
+  group('origin-settings', '原点设置', [
+    example('setOrigin', '场景原点设置', 'DemoDasSetOrigin', 'Scene'),
+  ]),
+  group('spatial', '空间查询', [
+    example('screenToWorld', '屏幕坐标转世界坐标', 'DemoScreenToWorld', 'Scene'),
+    example('screenPosInformer', '跟踪点位屏幕坐标', 'ScreenPosInformerDemo', 'ScreenPosInformer'),
+    example('heightQuery', '高度查询', 'DemoDasHeight', 'Scene'),
+    example('informerShape', '区域感应', 'DemoDasInformerShape', 'DasInformerShape'),
+  ]),
+  group('measurement', '测量', [
+    example('measurementPoint', '点位测量', 'DemoDasMeasurementPoint', 'DasToolMeasurementPoint'),
+    example('measurementDistance', '距离测量', 'DemoDasMeasurementDistance', 'DasToolMeasurementDistance'),
+    example('measurementDistanceSurface', '表面距离测量', 'DemoDasMeasurementDistanceSurface', 'DasToolMeasurementDistanceSurface'),
+    example('measurementArea', '面积测量', 'DemoDasMeasurementArea', 'DasToolMeasurementArea'),
+    example('measurementAngle', '角度测量', 'DemoDasMeasurementAngle', 'DasToolMeasurementAngle'),
   ]),
   group('tool', '绘制与编辑', [
     group('draw-lines', '点线绘制', [
@@ -89,6 +88,10 @@ export const demoCatalog: CatalogNode[] = [
       example('gizmosTool', 'Gizmos 车辆变换', 'DemoDasGizmosTool', 'DasGizmosOperateTool'),
       example('gizmosAxisColors', 'Gizmos 坐标轴配色', 'DemoDasGizmosAxisColors', 'DasGizmosOperateTool'),
     ]),
+  ]),
+  group('layer-objects', '图层对象', [
+    example('kezierTileset', '3Dtiles图层', 'DemoDasKezierTileset', 'DasModelTilesetLayer'),
+    example('lightLayer', '灯光图层', 'DemoDasLightLayer', 'DasLightPointLayer · DasLightTorchLayer'),
   ]),
   group('layer', '图层与可视化', [
     group('layer-management', '图层管理与显示', [

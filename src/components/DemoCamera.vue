@@ -4,16 +4,22 @@ import { Camera } from './lib/Scene/Camera.js'
 import { isCameraView, type CameraView } from '../utils/cameraDemoView'
 import { isUESuccess, requestUE } from '../utils/demoRpc.js'
 
-const props = defineProps<{ ready: boolean }>()
+const props = defineProps<{ ready: boolean; mode: 'info' | 'view' }>()
 const emit = defineEmits<{ snippet: [code: string]; result: [message: string] }>()
 const methods = {
-  getCameraFlyInfoLLH: { name: '读取相机信息', help: '读取相机的位置与旋转，回填到「飞行到指定位置」与「经纬度飞行」的参数中。' },
+  getCameraFlyInfoLLH: { name: '读取相机信息', help: '读取相机的位置与旋转，回填到「视角设置」的坐标参数中。' },
   flyToLocationLLH: { name: '飞行到指定位置', help: '使用经纬度、高度与欧拉角设置目标视角。' },
   flyToLocationLongLat: { name: '经纬度自动高程飞行', help: '基于场景地形高度，飞向指定经纬度。' },
   flyToCameraPositionByName: { name: '飞行到 UE 内置点位', help: '需先在 UE 中配置点位。通过预设点位名称，让相机在指定时间内飞行到目标视角。' },
 }
 type Method = keyof typeof methods
-const method = ref<Method>('getCameraFlyInfoLLH')
+const viewMethods = {
+  flyToLocationLLH: methods.flyToLocationLLH,
+  flyToLocationLongLat: methods.flyToLocationLongLat,
+  flyToCameraPositionByName: methods.flyToCameraPositionByName,
+}
+const viewMethod = ref<keyof typeof viewMethods>('flyToLocationLLH')
+const method = computed<Method>(() => props.mode === 'info' ? 'getCameraFlyInfoLLH' : viewMethod.value)
 const positionName = ref('相机点位1')
 const flyDuration = ref(5)
 const forbidAddHeight = ref(false)
@@ -154,10 +160,10 @@ async function run() {
 
 <template>
   <form class="camera-parameters" @submit.prevent="run">
-    <label class="cam-field">
+    <label v-if="mode === 'view'" class="cam-field">
       <span>接口方法</span>
-      <select v-model="method">
-        <option v-for="(item, key) in methods" :key="key" :value="key">{{ item.name }}</option>
+      <select v-model="viewMethod">
+        <option v-for="(item, key) in viewMethods" :key="key" :value="key">{{ item.name }}</option>
       </select>
     </label>
     <p class="cam-help">{{ methods[method].help }}</p>

@@ -18,7 +18,8 @@ const foldedMatches = ref(new Set<string>())
 
 const icons: Record<string, string> = {
   camera: 'M3 7h4l2-3h6l2 3h4v13H3z M15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z',
-  spatial: 'm3 15 12-12 6 6L9 21z M12 6l3 3 M9 9l2 2 M6 12l3 3',
+  spatial: 'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0z',
+  measurement: 'm3 15 12-12 6 6L9 21z M12 6l3 3 M9 9l2 2 M6 12l3 3',
   scene: 'M3 17l5.8-10 4.3 7 2.8-4.5L21 18H3z M15.6 5.8h.01',
   tool: 'M14.5 5a5 5 0 0 0-6.3 6.3l-5 5a2 2 0 0 0 2.8 2.8l5-5a5 5 0 0 0 6.4-6.3l-3.1 3-2.6-2.6z',
   layer: 'm12 3 9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5',

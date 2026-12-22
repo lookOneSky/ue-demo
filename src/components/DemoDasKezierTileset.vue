@@ -11,10 +11,6 @@ const tilesetRoot = ref('file:////10.100.202.136/longmen2/kezier/3DTiles')
 
 const dtLayer = ref<any>(null)
 const kzeLayer = ref<any>(null)
-const dtVisible = ref(true)
-const kzeVisible = ref(true)
-const dtAddHeight = ref(0)
-const kzeAddHeight = ref(0)
 
 const isSettingOrigin = ref(false)
 const isLoading = ref(false)
@@ -49,9 +45,7 @@ const clearTilesets = async () => {
     }
     dtLayer.value = null
     kzeLayer.value = null
-    dtVisible.value = true
-    kzeVisible.value = true
-    actionMessage.value = '已清理 DT 与 KZE 模型'
+    actionMessage.value = '已清理模型'
   } catch (error) {
     console.error('清理模型失败:', error)
     actionMessage.value = '清理模型失败'
@@ -76,14 +70,14 @@ const loadTilesets = async () => {
     const dt = await DasModelTilesetLayer.createInstance({
       param: {
         url: `${root}/DT/tileset.json`,
-        addHeight: dtAddHeight.value
+        addHeight: 0
       }
     })
 
     const kze = await DasModelTilesetLayer.createInstance({
       param: {
         url: `${root}/KZE/tileset.json`,
-        addHeight: kzeAddHeight.value
+        addHeight: 0
       }
     })
 
@@ -93,11 +87,9 @@ const loadTilesets = async () => {
 
     dtLayer.value = dt
     kzeLayer.value = kze
-    dtVisible.value = true
-    kzeVisible.value = true
 
     await kze.flyToThis()
-    actionMessage.value = 'DT 与 KZE 模型已加载'
+    actionMessage.value = '模型已加载'
   } catch (error) {
     console.error('加载 3DTiles 模型失败:', error)
     actionMessage.value = '加载 3DTiles 模型失败'
@@ -112,39 +104,6 @@ const setupScene = async () => {
   await loadTilesets()
 }
 
-const applyVisible = async (layer: any, visible: boolean, name: string) => {
-  if (!layer) return
-  try {
-    await layer.setVisible(visible)
-    actionMessage.value = `${name} 已${visible ? '显示' : '隐藏'}`
-  } catch (error) {
-    console.error(`设置${name}显隐失败:`, error)
-    actionMessage.value = `设置${name}显隐失败`
-  }
-}
-
-const applyAddHeight = async (layer: any, addHeight: number, name: string) => {
-  if (!layer) return
-  try {
-    await layer.setAddHeight(addHeight)
-    actionMessage.value = `${name} 高度偏移已设为 ${addHeight} 米`
-  } catch (error) {
-    console.error(`设置${name}高度偏移失败:`, error)
-    actionMessage.value = `设置${name}高度偏移失败`
-  }
-}
-
-const flyTo = async (layer: any, name: string) => {
-  if (!layer) return
-  try {
-    await layer.flyToThis()
-    actionMessage.value = `已飞向 ${name}`
-  } catch (error) {
-    console.error(`飞向${name}失败:`, error)
-    actionMessage.value = `飞向${name}失败`
-  }
-}
-
 onViewerSessionLeave(async () => {
   if (dtLayer.value) {
     await dtLayer.value.removeInstance()
@@ -157,7 +116,7 @@ onViewerSessionLeave(async () => {
 
 <template>
   <div>
-    <div class="title">克孜尔场景加载</div>
+    <div class="title">3Dtiles图层</div>
     <div class="split_line"></div>
 
     <div class="control-group">
@@ -195,49 +154,9 @@ onViewerSessionLeave(async () => {
       </div>
     </div>
 
-    <div class="control-group">
-      <h4 class="section-title">DT 图层</h4>
-      <el-form-item label="显示" class="ruihua">
-        <el-switch
-          v-model="dtVisible"
-          :disabled="!dtLayer"
-          @change="applyVisible(dtLayer, dtVisible, 'DT')" />
-      </el-form-item>
-      <el-form-item label="高度偏移(m)" class="ruihua">
-        <el-input-number v-model="dtAddHeight" :precision="2" :step="1" :disabled="!dtLayer" style="width: 150px;" />
-      </el-form-item>
-      <div class="action-row">
-        <el-button type="info" :disabled="!dtLayer" @click="applyAddHeight(dtLayer, dtAddHeight, 'DT')">
-          应用
-        </el-button>
-        <el-button type="primary" :disabled="!dtLayer" @click="flyTo(dtLayer, 'DT')">飞向此处</el-button>
-      </div>
-    </div>
-
-    <div class="control-group">
-      <h4 class="section-title">KZE 图层</h4>
-      <el-form-item label="显示" class="ruihua">
-        <el-switch
-          v-model="kzeVisible"
-          :disabled="!kzeLayer"
-          @change="applyVisible(kzeLayer, kzeVisible, 'KZE')" />
-      </el-form-item>
-      <el-form-item label="高度偏移(m)" class="ruihua">
-        <el-input-number v-model="kzeAddHeight" :precision="2" :step="1" :disabled="!kzeLayer" style="width: 150px;" />
-      </el-form-item>
-      <div class="action-row">
-        <el-button type="info" :disabled="!kzeLayer" @click="applyAddHeight(kzeLayer, kzeAddHeight, 'KZE')">
-          应用
-        </el-button>
-        <el-button type="primary" :disabled="!kzeLayer" @click="flyTo(kzeLayer, 'KZE')">飞向此处</el-button>
-      </div>
-    </div>
-
     <div class="status-panel" :class="{ active: hasLayers }">
       <p>原点：{{ longitude }} , {{ latitude }} , {{ height }}</p>
       <p>根路径：{{ tilesetRoot || '未填写' }}</p>
-      <p>DT：{{ dtLayer ? '已创建' : '未创建' }} / {{ dtVisible ? '显示' : '隐藏' }} / 偏移 {{ dtAddHeight }} m</p>
-      <p>KZE：{{ kzeLayer ? '已创建' : '未创建' }} / {{ kzeVisible ? '显示' : '隐藏' }} / 偏移 {{ kzeAddHeight }} m</p>
       <p class="action-message">最近操作：{{ actionMessage }}</p>
     </div>
   </div>
