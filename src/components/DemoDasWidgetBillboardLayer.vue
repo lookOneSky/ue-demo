@@ -1,12 +1,28 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, shallowRef } from 'vue'
-import billboardHtml from '../assets/billboard.html?raw'
-import billboardUrl from '../assets/billboard.html?url'
+import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import summitHtml from '../../public/api/billboards/summit.html?raw'
+import trailHtml from '../../public/api/billboards/trail.html?raw'
+import cablewayHtml from '../../public/api/billboards/cableway.html?raw'
+import visitorsHtml from '../../public/api/billboards/visitors.html?raw'
+import weatherHtml from '../../public/api/billboards/weather.html?raw'
+import templeHtml from '../../public/api/billboards/temple.html?raw'
 import { usePointPicking } from '../utils/usePointPicking'
 import { isUESuccess } from '../utils/demoRpc.js'
 import { DasPointsTool } from './lib/Tool/DasPointsTool.js'
 import { DasWidgetBillboardLayer } from './lib/Layer/DasWidgetBillboardLayer.js'
 
+const presets = [
+  { file: 'summit.html', html: summitHtml, name: '天柱峰 · 定位标签', width: 224, height: 88 },
+  { file: 'trail.html', html: trailHtml, name: '南岩宫 · 步道指引', width: 340, height: 96 },
+  { file: 'cableway.html', html: cablewayHtml, name: '琼台索道 · 排队提示', width: 320, height: 120 },
+  { file: 'visitors.html', html: visitorsHtml, name: '武当山 · 景区客流', width: 380, height: 176 },
+  { file: 'weather.html', html: weatherHtml, name: '金顶 · 山顶气象', width: 216, height: 252 },
+  { file: 'temple.html', html: templeHtml, name: '太和宫 · 景区介绍', width: 440, height: 260 }
+]
+const preset = shallowRef(presets[0])
+const opacity = ref(85)
+const customUrl = ref<string>()
+const wasmHost = inject('wasmHost', null)
 const { isToolActive, changingTool, startTool, stopTool } = usePointPicking()
 const layerVisible = ref(true)
 const currentLayer = shallowRef<DasWidgetBillboardLayer | null>(null)
@@ -14,18 +30,45 @@ const creating = ref(false)
 let mounted = true
 
 const billboardParams = ref({
-  url: new URL(billboardUrl, document.baseURI).href,
-  width: 100,
-  height: 100,
+  width: preset.value.width,
+  height: preset.value.height,
   autoScale: true,
   depthOffsetRate: 0,
   blendMode: 'Transparent',
-  htmlContent: billboardHtml.replace(/\r\n?/g, '\n').trimEnd()
+  htmlContent: ''
 })
 const screenOffsetParams = ref({ offsetX: 0, offsetY: 0 })
 
+// UE 需要完整地址，URL 和 HTML 共用同一份静态模板。
+const templateUrl = computed(() => wasmHost
+  ? `data:text/html;charset=utf-8,${encodeURIComponent(prepareHtml(preset.value.html))}`
+  : new URL(`${import.meta.env.BASE_URL}api/billboards/${preset.value.file}?opacity=${opacity.value}`, document.baseURI).href
+)
+const url = computed({
+  get: () => customUrl.value ?? templateUrl.value,
+  set: (value: string) => { customUrl.value = value }
+})
+
+function prepareHtml(source: string) {
+  const doc = new DOMParser().parseFromString(source, 'text/html')
+  const backdrop = doc.getElementById('backdrop')
+  if (!backdrop) return ''
+  doc.querySelector('script[src="./opacity.js"]')?.remove()
+  backdrop.setAttribute('opacity', String(opacity.value / 100))
+  return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`
+}
+
+watch(opacity, () => {
+  billboardParams.value.htmlContent = prepareHtml(billboardParams.value.htmlContent) || billboardParams.value.htmlContent
+})
+
+watch(preset, ({ width, height, html }) => {
+  Object.assign(billboardParams.value, { width, height, blendMode: 'Transparent', htmlContent: prepareHtml(html) })
+  customUrl.value = undefined
+}, { immediate: true })
+
 async function createBillboard(useHtml: boolean) {
-  if (creating.value) return
+  if (creating.value || (useHtml ? !billboardParams.value.htmlContent.trim() : !url.value.trim())) return
   creating.value = true
   try {
     const posLLH = await DasPointsTool.getPointPosition()
@@ -33,7 +76,7 @@ async function createBillboard(useHtml: boolean) {
     const options = billboardParams.value
     const layer = await DasWidgetBillboardLayer.createInstance({
       param: {
-        ...(useHtml ? { fileData: options.htmlContent } : { url: options.url }),
+        ...(useHtml ? { fileData: options.htmlContent } : { url: url.value.trim() }),
         width: options.width,
         height: options.height,
         posLLH,
@@ -90,6 +133,22 @@ onBeforeUnmount(() => {
     <div class="title">Billboard图层控制</div>
     <div class="split_line"></div>
 
+    <div class="billboard-presets">
+      <el-form-item label="标牌样式" class="ruihua">
+        <el-select v-model="preset" value-key="file" aria-label="标牌样式" style="width: 300px;">
+          <el-option v-for="item in presets" :key="item.file" :value="item" :label="`${item.name}　${item.width} × ${item.height}`"></el-option>
+        </el-select>
+      </el-form-item>
+      <div class="billboard-preview">
+        <iframe v-if="billboardParams.htmlContent" :srcdoc="billboardParams.htmlContent" title="HTML 标牌预览" sandbox="" tabindex="-1"></iframe>
+        <span v-else>暂无预览</span>
+      </div>
+      <el-form-item label="背景不透明度" class="ruihua">
+        <el-slider v-model="opacity" :show-tooltip="false" aria-label="背景不透明度"></el-slider>
+        <span class="billboard-opacity">{{ opacity }}%</span>
+      </el-form-item>
+    </div>
+
     <!-- 工具状态控制 -->
     <div class="control-group">
       <el-button 
@@ -99,11 +158,11 @@ onBeforeUnmount(() => {
         {{ isToolActive ? '停止工具' : '启动工具' }}
       </el-button>
       
-      <el-button type="success" :disabled="creating" @click="createBillboard(false)" style="margin: 10px;">
+      <el-button type="success" :disabled="creating || !url.trim()" @click="createBillboard(false)" style="margin: 10px;">
         创建URL Billboard
       </el-button>
       
-      <el-button type="success" :disabled="creating" @click="createBillboard(true)" style="margin: 10px;">
+      <el-button type="success" :disabled="creating || !billboardParams.htmlContent.trim()" @click="createBillboard(true)" style="margin: 10px;">
         创建HTML Billboard
       </el-button>
     </div>
@@ -166,7 +225,7 @@ onBeforeUnmount(() => {
     <!-- Billboard参数设置 -->
     <div class="params-group">
       <el-form-item label="网页URL" class="ruihua">
-        <el-input v-model="billboardParams.url" style="width: 300px;"></el-input>
+        <el-input v-model="url" style="width: 300px;"></el-input>
       </el-form-item>
       
       <el-form-item label="HTML内容" class="ruihua">
@@ -179,11 +238,11 @@ onBeforeUnmount(() => {
       </el-form-item>
       
       <el-form-item label="宽度" class="ruihua">
-        <el-input-number v-model="billboardParams.width" :min="100" :max="2000" style="width: 120px;" @change="currentLayer?.setBillboardSize(billboardParams.width, billboardParams.height)"></el-input-number>
+        <el-input-number v-model="billboardParams.width" :min="32" :max="2000" style="width: 120px;" @change="currentLayer?.setBillboardSize(billboardParams.width, billboardParams.height)"></el-input-number>
       </el-form-item>
 
       <el-form-item label="高度" class="ruihua">
-        <el-input-number v-model="billboardParams.height" :min="100" :max="2000" style="width: 120px;" @change="currentLayer?.setBillboardSize(billboardParams.width, billboardParams.height)"></el-input-number>
+        <el-input-number v-model="billboardParams.height" :min="32" :max="2000" style="width: 120px;" @change="currentLayer?.setBillboardSize(billboardParams.width, billboardParams.height)"></el-input-number>
       </el-form-item>
       
       <el-form-item label="自动缩放" class="ruihua">
@@ -231,6 +290,22 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss" scoped>
+.billboard-presets { margin: 15px 0; }
+.billboard-preview {
+  height: 174px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--panel-text);
+  background: repeating-conic-gradient(#e7edf3 0 25%, #f8fafc 0 50%) 0 0 / 24px 24px;
+
+  iframe { width: 100%; height: 100%; border: none; pointer-events: none; }
+}
+.billboard-presets .el-slider { flex: 1; min-width: 100px; }
+.billboard-opacity { width: 54px; text-align: right; }
+
 .control-group, .params-group, .layer-control-group, .screen-offset-control-group {
   margin: 15px 0;
 }

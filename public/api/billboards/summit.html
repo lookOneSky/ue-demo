@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>天柱峰 · 山峰定位</title>
+  <style>
+    html, body, svg { width: 100%; height: 100%; margin: 0; display: block; overflow: hidden; background: transparent; }
+    text { font-family: "Microsoft YaHei", sans-serif; fill: #fff9e9; text-shadow: 0 1px 3px #17231f; }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 88" role="img" aria-label="天柱峰，海拔 1612 米">
+    <defs>
+      <linearGradient id="jade">
+        <stop stop-color="#153734"/>
+        <stop offset="1" stop-color="#0d201f"/>
+      </linearGradient>
+    </defs>
+    <g id="backdrop" opacity="0.85">
+      <rect x="2" y="2" width="220" height="56" rx="28" fill="url(#jade)"/>
+    </g>
+    <g fill="none" stroke="#f4d398" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="2" width="220" height="56" rx="28"/>
+      <circle cx="31" cy="30" r="21" stroke-opacity=".45"/>
+      <path d="M15 38l9-12 4 5 7-11 12 18H15Zm10 0 4-6m3-6 3 2 3-2"/>
+      <circle cx="24" cy="21" r="3.5" fill="#f4d398" stroke="none"/>
+      <path d="M140 21v18" stroke-opacity=".45"/>
+      <path d="M112 58v20"/>
+      <circle cx="112" cy="79" r="7" fill="#183331"/>
+      <circle cx="112" cy="79" r="2.5" fill="#ffe3a9"/>
+    </g>
+    <text x="62" y="38" font-size="22" font-weight="bold" letter-spacing="2">天柱峰</text>
+    <text x="153" y="36" font-size="16" font-weight="bold" style="fill:#f4d398">1612<tspan font-size="12"> m</tspan></text>
+  </svg>
+  <script src="./opacity.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>琼台索道 · 排队提示</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    body { display: flex; align-items: center; justify-content: center; font-family: "Microsoft YaHei", sans-serif; }
+    main {
+      position: relative;
+      font-size: min(3.125vw, 8.333vh);
+      width: 32em;
+      height: 12em;
+      display: flex;
+      align-items: center;
+      color: white;
+      text-shadow: 0 .1em .3em #601f19;
+    }
+    svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    section { position: relative; margin-left: 12em; }
+    h1 { font-size: 2.5em; margin: 0; letter-spacing: .12em; }
+    p { margin: .22em 0 0; font-size: 1.7em; }
+    strong { font: bold 1.75em Arial, sans-serif; color: #ffed9c; }
+  </style>
+</head>
+<body>
+  <main>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" aria-hidden="true">
+      <defs>
+        <linearGradient id="coral" x2="1" y2=".3">
+          <stop stop-color="#e35834"/>
+          <stop offset=".55" stop-color="#ab3634"/>
+          <stop offset="1" stop-color="#702235"/>
+        </linearGradient>
+        <path id="ticket" d="M16 3H304Q317 3 317 16V50a10 10 0 0 0 0 20V104Q317 117 304 117H16Q3 117 3 104V70a10 10 0 0 0 0-20V16Q3 3 16 3Z"/>
+      </defs>
+      <g id="backdrop" opacity="0.85">
+        <use href="#ticket" fill="url(#coral)"/>
+        <path d="M96 3H16Q3 3 3 16V50a10 10 0 0 1 0 20V104Q3 117 16 117H96Z" fill="#ffb951" fill-opacity=".18"/>
+      </g>
+      <use href="#ticket" fill="none" stroke="#ffca9c" stroke-width="2"/>
+      <path d="M96 4v112" stroke="#ffcfb3" stroke-width="2" stroke-dasharray="4 5"/>
+      <g fill="none" stroke="#fff2ce" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 44l57-19M49 35l5 16m-11 0h22m-30 8h38l5 21-8 9H38l-8-9zM33 76h42M54 60v16"/>
+        <circle cx="49" cy="35" r="4" fill="#e66b38"/>
+      </g>
+    </svg>
+    <section>
+      <h1>琼台索道</h1>
+      <p>预计等候 <strong>15</strong> 分钟</p>
+    </section>
+  </main>
+  <script src="./opacity.js"></script>
+</body>
+</html>
