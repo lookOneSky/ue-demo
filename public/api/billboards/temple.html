@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>太和宫景区</title>
+  <style>
+    html, body, svg { display: block; width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    text { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; text-shadow: 0 1px 3px #071719, 0 0 5px #071719; }
+    .title { font: bold 36px "KaiTi", "STKaiti", "SimSun", serif; letter-spacing: 3px; }
+    .number { font: bold 19px Georgia, serif; fill: #fff1c8; }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 260" role="img" aria-label="武当山太和宫景区介绍">
+    <defs>
+      <radialGradient id="sky" cx=".82" cy=".2" r=".74">
+        <stop stop-color="#546862"/><stop offset=".48" stop-color="#14383b"/><stop offset="1" stop-color="#092125"/>
+      </radialGradient>
+      <linearGradient id="gold" x2="0" y2="1">
+        <stop stop-color="#fff3bf"/><stop offset="1" stop-color="#dca859"/>
+      </linearGradient>
+      <linearGradient id="sun" x2="0" y2="1">
+        <stop stop-color="#ffb164"/><stop offset="1" stop-color="#cd3932"/>
+      </linearGradient>
+      <path id="frame" d="M14 2H426L438 14V246L426 258H14L2 246V14Z"/>
+      <clipPath id="scene"><path d="M205 12H438V153H205Z"/></clipPath>
+      <path id="cloud" d="M0 7H28C37 7 37 0 31 0C27 0 26 4 30 4M20 4H7M22 10H57M43 7H70C76 7 76 3 72 3H54"/>
+      <g id="pine" fill="#092529">
+        <path d="M1 1Q6-12-2-23Q5-18 5-9L13-15L5-5L4 1ZM4-8L-12-15L3-11Z"/>
+        <path d="M-14-20Q-13-24-9-23Q-6-28-1-25Q5-27 7-23Q12-23 13-20ZM-21-14Q-21-17-16-17Q-11-22-7-17Q-3-18-1-14ZM7-13Q9-17 12-17Q17-21 20-17Q25-17 26-14Z"/>
+      </g>
+      <g id="door" stroke="#e2a24c" stroke-width=".8">
+        <path fill="#632f22" d="M0 0H14V18H0Z"/>
+        <path fill="#252d28" d="M2 2H12V11H2Z"/>
+        <path d="M5 2V11M9 2V11M2 5H12M2 8H12M2 15H12"/>
+      </g>
+    </defs>
+
+    <g id="backdrop" opacity="0.85">
+      <use href="#frame" fill="url(#sky)"/>
+      <g clip-path="url(#scene)">
+        <path fill="#7c9181" opacity=".55" d="M245 91L260 75L268 78L277 66L280 69L297 83L318 59L340 80L372 67L383 78L402 56L407 59L418 44L438 62V153H226L246 111Z"/>
+        <path fill="#396461" d="M227 144L248 100L254 90L261 94L272 83L279 84L294 101L319 93L349 111L384 88L399 71L403 75L420 60L438 73V153H214Z"/>
+        <path fill="#1b4546" d="M225 147L254 118L268 115L281 102L291 111L297 109L320 129L380 104L395 107L402 97L414 95L438 76V153H217Z"/>
+        <path fill="none" stroke="#e9cc87" opacity=".55" d="M237 98L260 75L268 78L277 66L280 69M383 78L402 56L407 59L418 44M384 88L399 71L403 75L420 60M405 78L414 69L412 76L426 65M248 100L254 90L261 94L272 83"/>
+      </g>
+    </g>
+
+    <!-- 金顶、云海与崖松 -->
+    <g clip-path="url(#scene)">
+      <circle cx="368" cy="54" r="31" fill="url(#sun)"/>
+      <g stroke="#ffe2a0" fill="none" stroke-linecap="round">
+        <use href="#cloud" transform="translate(356 45) scale(.89)"/>
+        <use href="#cloud" transform="translate(225 60) scale(.6)"/>
+        <path d="M263 40Q269 38 273 44Q274 37 282 35M285 29Q290 28 293 32Q295 27 301 26M249 48Q253 47 256 50Q257 46 261 45"/>
+      </g>
+      <path fill="#0b2c2f" d="M222 153L254 139L261 141L274 131L296 125L300 112H363L378 121L389 122L402 136L438 152V155Z"/>
+      <use href="#pine" transform="translate(283 132) scale(.75)"/>
+      <use href="#pine" transform="translate(389 126) scale(-1 1)"/>
+      <use href="#pine" transform="translate(408 143) scale(.58)"/>
+      <path stroke="#b79156" fill="none" d="M244 147L254 139L261 141L274 131L296 125L300 112H363L378 121L389 122L402 136M277 144L294 130L288 145L304 125M366 125L379 132L375 135L395 145"/>
+
+      <!-- 重檐金殿 -->
+      <g transform="translate(333 0)" stroke-linejoin="round">
+        <path fill="#472d21" stroke="#cf9240" d="M-32 67H32V111H-32Z"/>
+        <path fill="#ae5829" stroke="#f5ca76" d="M-28 70V80M-18 70V80M-8 70V80M8 70V80M18 70V80M28 70V80"/>
+        <g fill="url(#gold)" stroke="#61351e" stroke-width="1.2">
+          <path d="M-53 62Q-28 65-17 45H17Q28 65 53 62L42 70Q0 75-42 70Z"/>
+          <path d="M-48 80Q-37 83-28 76H28Q37 83 48 80L38 88H-38Z"/>
+        </g>
+        <path stroke="#ab6128" fill="none" d="M-15 46L-32 68M-11 46L-21 68M-6 46L-10 68M0 46V68M6 46L10 68M11 46L21 68M15 46L32 68M-33 78H33M-38 82H38"/>
+        <path stroke="#ffe297" stroke-width="2" fill="none" d="M-23 39Q-21 46-14 44H14Q21 46 23 39M-54 60Q-48 68-33 67H33Q48 68 54 60M-49 78Q-44 85-33 85H33Q44 85 49 78"/>
+        <use href="#door" x="-25" y="90"/><use href="#door" x="-7" y="90"/><use href="#door" x="11" y="90"/>
+        <path stroke="url(#gold)" stroke-width="3" d="M-30 88V110M-9 88V110M9 88V110M30 88V110"/>
+        <path fill="#806236" stroke="#f9d48c" d="M-37 110H37V115H-37ZM-9 115H9L21 133H-21Z"/>
+        <path stroke="#f5d598" d="M-11 118H11M-13 121H13M-15 124H15M-17 127H17M-19 130H19"/>
+      </g>
+      <g fill="none" stroke="#eac780" stroke-linecap="round" opacity=".85">
+        <use href="#cloud" x="242" y="136"/><use href="#cloud" x="350" y="132"/>
+      </g>
+    </g>
+
+    <g stroke="url(#gold)" fill="none">
+      <use href="#frame" stroke-width="1.5"/>
+      <path d="M8 30V17L17 8H30M410 8H423L432 17V30M432 230V243L423 252H410M30 252H17L8 243V230"/>
+    </g>
+    <path stroke="#caa76b" fill="none" d="M26 153H208L214 150L220 153L226 150L232 153H414M208 153L214 156L220 153L226 156L232 153"/>
+    <g transform="translate(37 38)">
+      <circle r="10" fill="#123032" stroke="#f2cf87"/>
+      <path d="M0-10A10 10 0 0 1 0 10A5 5 0 0 1 0 0A5 5 0 0 0 0-10" fill="#f2cf87"/>
+      <circle cy="-5" r="1.5" fill="#f2cf87"/><circle cy="5" r="1.5" fill="#123032"/>
+    </g>
+    <g fill="#f3d99d" font-size="14">
+      <text x="56" y="43" letter-spacing="1">湖北省十堰市 · 武当山</text>
+      <text x="25" y="92" class="title" fill="url(#gold)">太和宫景区</text>
+      <text x="27" y="130">海拔 <tspan class="number">1,612</tspan> 米</text>
+      <path d="M134 115V131" stroke="#b79156"/>
+      <text x="144" y="130">始建 <tspan class="number">1412</tspan> 年</text>
+      <text x="27" y="184" font-size="16" font-weight="bold" letter-spacing="1">世界文化遗产 · 国家 5A 级景区</text>
+    </g>
+    <use href="#cloud" x="334" y="174" fill="none" stroke="#dbb774"/>
+    <g fill="#fff6e0" font-size="15" letter-spacing=".6">
+      <text x="27" y="211">太和宫是武当山的主体建筑，始建于明永乐十年。</text>
+      <text x="27" y="234">金殿巍立峰顶，四周绝壁千仞，云海蔚为壮观。</text>
+    </g>
+  </svg>
+  <script src="./opacity.js"></script>
+</body>
+</html>

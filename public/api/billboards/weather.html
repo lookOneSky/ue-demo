@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>武当山 · 金顶气象</title>
+  <style>
+    html, body, svg { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    svg { display: block; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; fill: white; }
+    #backdrop { clip-path: url(#panel); }
+    text { text-shadow: 0 1px 4px rgba(9, 19, 64, .65); }
+    .number { font-family: "Segoe UI", Arial, sans-serif; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 252" role="img" aria-labelledby="title">
+    <title id="title">武当山金顶气象示例，18°C，晴间多云，风速 3.2 米每秒，湿度 68%</title>
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2=".6" y2="1">
+        <stop stop-color="#193d8e"/>
+        <stop offset=".53" stop-color="#525ec5"/>
+        <stop offset="1" stop-color="#9262b9"/>
+      </linearGradient>
+      <radialGradient id="glow">
+        <stop stop-color="#ffdaa0" stop-opacity=".62"/>
+        <stop offset="1" stop-color="#ffc5e7" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="sun" x2=".4" y2="1">
+        <stop stop-color="#fff6ad"/>
+        <stop offset="1" stop-color="#ff9e32"/>
+      </linearGradient>
+      <linearGradient id="cloud" x2=".25" y2="1">
+        <stop stop-color="#fff"/>
+        <stop offset=".6" stop-color="#e8f5ff"/>
+        <stop offset="1" stop-color="#a2c7fa"/>
+      </linearGradient>
+      <clipPath id="panel"><rect width="216" height="252" rx="22"/></clipPath>
+    </defs>
+
+    <g id="backdrop" opacity="0.85">
+      <rect width="216" height="252" fill="url(#sky)"/>
+      <circle cx="167" cy="80" r="94" fill="url(#glow)"/>
+      <!-- 云海和金顶剪影 -->
+      <path fill="#dbccff" opacity=".35" d="M0 173Q27 158 48 166T95 158L114 148 124 151 144 137 156 150 181 135 193 138 216 118V196H0Z"/>
+      <path fill="#6a64b7" d="M0 159L33 172 58 169 79 178 111 162 137 169 154 155 167 160 188 146 200 151 216 142V196H0Z"/>
+      <path fill="#393e8b" d="M0 172L22 167 51 181 87 173 103 177 139 161 145 156 157 154 164 150 179 151 190 159 208 165 216 161V196H0Z"/>
+      <path fill="#303775" d="M160 151V143H156Q164 142 170 136V132H172V136Q178 142 186 143H182V151Z"/>
+      <path stroke="#ffcfa5" fill="none" d="M156 142Q164 141 171 135 178 141 186 142M164 146H178"/>
+      <path fill="#1d2768" d="M0 184Q22 171 40 179T83 184L118 176 131 179 147 173 165 175 193 165 216 169V252H0Z"/>
+    </g>
+    <rect x=".75" y=".75" width="214.5" height="250.5" rx="21.25" fill="none" stroke="#e0efff" stroke-opacity=".42" stroke-width="1.5"/>
+    <path d="M18 35L27 20 32 28 36 23 44 35ZM24 26L27 28 30 26" stroke="#c1e7ff" stroke-width="2" stroke-linejoin="round" fill="none"/>
+    <text x="53" y="34" font-size="16" font-weight="bold" letter-spacing="1">武当山 · 金顶气象</text>
+
+    <!-- 日照和云层 -->
+    <g transform="translate(168 79)">
+      <g stroke="#ffeb9d" stroke-linecap="round" stroke-width="3.5">
+        <path d="M0-28V-23M0 23V28M-28 0H-23M23 0H28"/>
+        <path transform="rotate(45)" d="M0-28V-23M0 23V28M-28 0H-23M23 0H28"/>
+      </g>
+      <circle r="18" fill="url(#sun)" stroke="#fff3b3" stroke-width="1.5"/>
+      <path d="M-12-5Q-9-12-3-13" stroke="#fffbd7" fill="none" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <path fill="#51468c" opacity=".35" d="M135 124a14 14 0 0 1-2-28 21 21 0 0 1 40-2 16 16 0 1 1 6 30Z"/>
+    <path fill="url(#cloud)" d="M135 120a14 14 0 0 1-2-28 21 21 0 0 1 40-2 16 16 0 1 1 6 30Z"/>
+    <path fill="none" stroke="white" stroke-width="3" stroke-linecap="round" d="M137 92Q142 79 155 81M168 99Q173 91 181 93M125 106Q126 99 132 98"/>
+    <path fill="none" stroke="#c5e4ff" stroke-width="2" stroke-linecap="round" d="M138 127H168M175 127H182"/>
+
+    <text class="number" x="14" y="114" font-size="66" letter-spacing="-3">18</text>
+    <text class="number" x="88" y="82" font-size="22">°C</text>
+    <text x="19" y="145" font-size="19" letter-spacing="2">晴间多云</text>
+    <path stroke="#d9e3ff" stroke-opacity=".38" d="M18 190H198M108 201V237"/>
+    <g fill="none" stroke="#ace1ff" stroke-width="1.7" stroke-linecap="round">
+      <path d="M33 205H42a2.5 2.5 0 1 0-2.5-2.5M30 209H46a2 2 0 1 0-2-2M33 213H40a2 2 0 0 1 0 4"/>
+      <path d="M141 201Q135 208 135 211a6 6 0 0 0 12 0Q147 208 141 201ZM138 211Q138 214 141 214"/>
+    </g>
+    <g font-size="14" fill="#e2ecff">
+      <text x="54" y="214">风速</text>
+      <text x="154" y="214">湿度</text>
+    </g>
+    <g class="number" font-size="21" text-anchor="middle">
+      <text x="56" y="238">3.2<tspan font-size="14"> m/s</tspan></text>
+      <text x="159" y="238">68<tspan font-size="14"> %</tspan></text>
+    </g>
+  </svg>
+  <script src="./opacity.js"></script>
+</body>
+</html>

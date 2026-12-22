@@ -1,690 +1,290 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { DasGroupLayer } from "./lib/Layer/DasGroupLayer.js"
-import { DasWidgetBillboardLayer } from "./lib/Layer/DasWidgetBillboardLayer.js"
-import { DasPointsTool } from "./lib/Tool/DasPointsTool.js"
+import { computed, ref, shallowRef, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { DasGroupLayer } from './lib/Layer/DasGroupLayer.js'
+import { DasWidgetBillboardLayer } from './lib/Layer/DasWidgetBillboardLayer.js'
+import { DasPointsTool } from './lib/Tool/DasPointsTool.js'
 
-// 工具状态
+const presets = [
+  { file: 'summit.html', name: '天柱峰 · 定位标签', width: 224, height: 88 },
+  { file: 'trail.html', name: '南岩宫 · 步道指引', width: 340, height: 96 },
+  { file: 'cableway.html', name: '琼台索道 · 排队提示', width: 320, height: 120 },
+  { file: 'visitors.html', name: '武当山 · 景区客流', width: 380, height: 176 },
+  { file: 'weather.html', name: '金顶 · 山顶气象', width: 216, height: 252 },
+  { file: 'temple.html', name: '太和宫 · 景区介绍', width: 440, height: 260 }
+]
+const preset = shallowRef(presets[0])
+const opacity = ref(85)
+const customUrl = ref<string>()
+const htmlContent = ref('')
+const templateState = ref<'loading' | 'ready' | 'error'>('loading')
 const isToolActive = ref(false)
-
-// 图层相关状态
 const layerVisible = ref(true)
-const currentLayerId = ref('')
-const currentLayer = ref<any>(null)
-
-// 工具参数
-// url: 'file:///F:/VideoData/html/html/resourceCount.html',
+const currentLayer = shallowRef<DasWidgetBillboardLayer | null>(null)
 const billboardParams = ref({
-  url: 'file:///F:/VideoData/html/html/mountainInfo.html',
-  width: 100,
-  height: 100,
+  width: preset.value.width,
+  height: preset.value.height,
   autoScale: true,
-  blendMode: 'Transparent',
-  htmlContent: `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>景点标牌</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: "Microsoft YaHei", "SimHei", sans-serif;
-            background: rgba(0, 0, 0, 0.6);
-            color: #fff;
-            padding: 20px;
-            width: 400px;
-            height: 300px;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            border-radius: 10px;
-            border: 2px solid #E1BB82;
-        }
-        
-        .header {
-            display: flex;
-            align-items: center;
-            border-bottom: 1px solid #E1BB82;
-            padding-bottom: 10px;
-            margin-bottom: 15px;
-        }
-        
-        .title {
-            font-size: 24px;
-            color: #E1BB82;
-            font-weight: bold;
-            text-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
-            flex-grow: 1;
-            text-align: center;
-        }
-        
-        .logo {
-            width: 60px;
-            height: 60px;
-            object-fit: contain;
-            margin-right: 10px;
-        }
-        
-        .content {
-            flex-grow: 1;
-            display: flex;
-            overflow: hidden;
-        }
-        
-        .info {
-            flex: 1;
-            padding-right: 15px;
-        }
-        
-        .info-row {
-            margin-bottom: 10px;
-            display: flex;
-        }
-        
-        .info-label {
-            color: #E1BB82;
-            width: 70px;
-            flex-shrink: 0;
-        }
-        
-        .info-value {
-            flex-grow: 1;
-        }
-        
-        .image-container {
-            width: 150px;
-            height: 150px;
-            flex-shrink: 0;
-            border: 1px solid #E1BB82;
-            border-radius: 5px;
-            overflow: hidden;
-        }
-        
-        .feature-image {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        
-        .footer {
-            margin-top: 15px;
-            border-top: 1px solid #E1BB82;
-            padding-top: 10px;
-            font-size: 12px;
-            text-align: center;
-            color: #E1BB82;
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <!-- 直接嵌入SVG logo -->
-        <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 100 100" class="logo">
-          <defs>
-            <linearGradient id="gold-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" style="stop-color:#E1BB82;stop-opacity:1" />
-              <stop offset="100%" style="stop-color:#A67C00;stop-opacity:1" />
-            </linearGradient>
-          </defs>
-          
-          <!-- 背景圆 -->
-          <circle cx="50" cy="50" r="45" fill="url(#gold-gradient)" stroke="#E1BB82" stroke-width="2" />
-          
-          <!-- 中心图案 - 简化的太极符号 -->
-          <path d="M50,20 
-                  A15,15 0 0,1 65,35 
-                  A15,15 0 0,1 50,50 
-                  A15,15 0 0,0 35,65 
-                  A15,15 0 0,0 50,80 
-                  A30,30 0 0,1 20,50 
-                  A30,30 0 0,1 50,20" 
-                fill="#FFFFFF" />
-          <path d="M50,20 
-                  A30,30 0 0,1 80,50 
-                  A30,30 0 0,1 50,80 
-                  A15,15 0 0,1 65,65 
-                  A15,15 0 0,1 50,50 
-                  A15,15 0 0,0 35,35 
-                  A15,15 0 0,0 50,20" 
-                fill="#333333" />
-          
-          <!-- 小圆点 -->
-          <circle cx="50" cy="35" r="4" fill="#333333" />
-          <circle cx="50" cy="65" r="4" fill="#FFFFFF" />
-          
-          <!-- 外环 -->
-          <circle cx="50" cy="50" r="45" fill="none" stroke="#E1BB82" stroke-width="2" />
-        </svg>
-        <div class="title">太和宫景区</div>
-    </div>
-    
-    <div class="content">
-        <div class="info">
-            <div class="info-row">
-                <div class="info-label">地理位置:</div>
-                <div class="info-value">湖北省十堰市武当山</div>
-            </div>
-            <div class="info-row">
-                <div class="info-label">海拔高度:</div>
-                <div class="info-value">1,612米</div>
-            </div>
-            <div class="info-row">
-                <div class="info-label">建筑年代:</div>
-                <div class="info-value">明朝永乐十年（1412年）</div>
-            </div>
-            <div class="info-row">
-                <div class="info-label">文化遗产:</div>
-                <div class="info-value">世界文化遗产、国家5A级景区</div>
-            </div>
-            <div class="info-row">
-                <div class="info-label">简介:</div>
-                <div class="info-value">太和宫是武当山的主体建筑，金殿建在岩石之上，四周绝崖千仞，蔚为壮观。</div>
-            </div>
-        </div>
-        
-        <div class="image-container">
-            <!-- 直接嵌入SVG图片 -->
-            <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 300 200" class="feature-image">
-              <defs>
-                <linearGradient id="sky-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" style="stop-color:#1a3c6e;stop-opacity:1" />
-                  <stop offset="100%" style="stop-color:#87ceeb;stop-opacity:1" />
-                </linearGradient>
-                <linearGradient id="mountain-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" style="stop-color:#3a5e3a;stop-opacity:1" />
-                  <stop offset="100%" style="stop-color:#2d4d2d;stop-opacity:1" />
-                </linearGradient>
-                <linearGradient id="roof-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" style="stop-color:#e9c27a;stop-opacity:1" />
-                  <stop offset="100%" style="stop-color:#bf9b30;stop-opacity:1" />
-                </linearGradient>
-                <linearGradient id="wall-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" style="stop-color:#aa0000;stop-opacity:1" />
-                  <stop offset="100%" style="stop-color:#880000;stop-opacity:1" />
-                </linearGradient>
-              </defs>
-              
-              <!-- 背景天空 -->
-              <rect x="0" y="0" width="300" height="200" fill="url(#sky-gradient)" />
-              
-              <!-- 远山 -->
-              <path d="M0,140 L20,120 L40,135 L60,110 L80,125 L100,95 L120,105 L140,90 L160,100 L180,80 L200,105 L220,85 L240,110 L260,90 L280,120 L300,100 L300,200 L0,200 Z" fill="url(#mountain-gradient)" />
-              
-              <!-- 近山 -->
-              <path d="M0,170 L30,150 L60,160 L90,140 L120,155 L150,135 L180,150 L210,130 L240,155 L270,140 L300,160 L300,200 L0,200 Z" fill="#2a3f2a" />
-              
-              <!-- 太和宫主体建筑 -->
-              <g transform="translate(90, 70)">
-                <!-- 屋顶 -->
-                <path d="M60,0 L120,30 L0,30 Z" fill="url(#roof-gradient)" stroke="#000" stroke-width="0.5" />
-                
-                <!-- 二层屋顶 -->
-                <path d="M30,30 L90,30 L100,40 L20,40 Z" fill="url(#roof-gradient)" stroke="#000" stroke-width="0.5" />
-                
-                <!-- 墙壁 -->
-                <rect x="25" y="40" width="70" height="30" fill="url(#wall-gradient)" stroke="#000" stroke-width="0.5" />
-                
-                <!-- 门 -->
-                <rect x="50" y="50" width="20" height="20" fill="#4a1c1c" stroke="#000" stroke-width="0.5" />
-                
-                <!-- 支柱 -->
-                <rect x="30" y="40" width="5" height="30" fill="#8b4513" />
-                <rect x="85" y="40" width="5" height="30" fill="#8b4513" />
-                
-                <!-- 台基 -->
-                <rect x="15" y="70" width="90" height="10" fill="#a08679" stroke="#000" stroke-width="0.5" />
-                
-                <!-- 台阶 -->
-                <path d="M35,80 L85,80 L90,90 L30,90 Z" fill="#a08679" stroke="#000" stroke-width="0.5" />
-              </g>
-              
-              <!-- 装饰云朵 -->
-              <g fill="#ffffff" opacity="0.7">
-                <ellipse cx="50" cy="40" rx="20" ry="10" />
-                <ellipse cx="40" cy="35" rx="15" ry="8" />
-                <ellipse cx="60" cy="35" rx="15" ry="8" />
-                
-                <ellipse cx="220" cy="30" rx="25" ry="12" />
-                <ellipse cx="210" cy="25" rx="18" ry="9" />
-                <ellipse cx="230" cy="25" rx="18" ry="9" />
-              </g>
-            </svg>
-        </div>
-    </div>
-    
-    <div class="footer">
-        © 2023 武当山风景区管理委员会 - 敬请保护文化遗产
-    </div>
-</body>
-</html>`
+  depthOffsetRate: undefined as number | undefined,
+  blendMode: 'Transparent'
+})
+const screenOffsetParams = ref({ offsetX: 0, offsetY: 0 })
+
+// UE 需要完整地址，静态模板随 Vite 的发布目录一起部署。
+const templateUrl = computed(() => new URL(
+  `${import.meta.env.BASE_URL}api/billboards/${preset.value.file}`, document.baseURI
+).href)
+const url = computed({
+  get: () => customUrl.value ?? `${templateUrl.value}?opacity=${opacity.value}`,
+  set: (value: string) => { customUrl.value = value }
 })
 
-// 屏幕偏移参数
-const screenOffsetParams = ref({
-  offsetX: 0,
-  offsetY: 0
+// HTML 模式直接发送完整文档，不依赖 UE 访问静态服务器。
+const prepareHtml = (source: string) => {
+  const doc = new DOMParser().parseFromString(source, 'text/html')
+  const backdrop = doc.getElementById('backdrop')
+  if (!backdrop) return ''
+  doc.querySelector('script[src="./opacity.js"]')?.remove()
+  backdrop.setAttribute('opacity', String(opacity.value / 100))
+  return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`
+}
+
+watch(opacity, () => {
+  // 自定义 HTML 没有预设的背景组时保留原文。
+  htmlContent.value = prepareHtml(htmlContent.value) || htmlContent.value
 })
 
-// 启动工具
-const startTool = async () => {
+watch(preset, async ({ width, height }, _, onCleanup) => {
+  Object.assign(billboardParams.value, { width, height, blendMode: 'Transparent' })
+  customUrl.value = undefined
+  htmlContent.value = ''
+  templateState.value = 'loading'
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
   try {
-    DasPointsTool.setToCurrent()
+    const response = await fetch(templateUrl.value, { signal: controller.signal })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const html = prepareHtml(await response.text())
+    // 兼容静态服务器将不存在的文件回退到应用首页的情况。
+    if (!html) throw new Error('未找到标牌背景')
+    htmlContent.value = html
+    templateState.value = 'ready'
+  } catch (error) {
+    if (controller.signal.aborted) return
+    templateState.value = 'error'
+    console.error('标牌模板加载失败', error)
+  }
+}, { immediate: true })
+
+const toggleTool = async () => {
+  if (isToolActive.value) {
+    await DasPointsTool.finishTool(() => { isToolActive.value = false })
+  } else {
+    await DasPointsTool.setToCurrent()
     isToolActive.value = true
-    console.log('点工具已启动')
-  } catch (error) {
-    console.error('启动点工具失败:', error)
   }
 }
 
-// 结束工具
-const stopTool = () => {
+const createBillboard = async (mode: 'url' | 'html') => {
+  const { width, height, blendMode, autoScale, depthOffsetRate } = billboardParams.value
+  const { offsetX, offsetY } = screenOffsetParams.value
+  const source = mode === 'url' ? { url: url.value.trim() } : { fileData: htmlContent.value }
   try {
-    // 假设有停止工具的方法，修改为使用其他方式停止工具
-    DasPointsTool.finishTool() 
-    isToolActive.value = false
-    console.log('点工具已停止')
-  } catch (error) {
-    console.error('停止点工具失败:', error)
-  }
-}
-
-// 创建Billboard图层
-const createBillboardLayer = async () => {
-  try {
-    // 获取点位信息
-    const pointInfo = await DasPointsTool.getAll()
-    
-    // 创建Billboard图层
-    const param = {
-      param: {
-        url: billboardParams.value.url,
-        width: billboardParams.value.width,
-        height: billboardParams.value.height,
-        blendMode: billboardParams.value.blendMode,
-        offsetX: screenOffsetParams.value.offsetX,
-        offsetY: screenOffsetParams.value.offsetY,
-        posLLH: pointInfo.posLLH
-      }
-    }
-
-    const result = await DasWidgetBillboardLayer.createInstance(param)
-    currentLayer.value = result
-    currentLayerId.value = result ? result.id : ''
-    if (result) {
-      await result.setScreenOffset(screenOffsetParams.value.offsetX, screenOffsetParams.value.offsetY)
-      await result.setBillboardSize(billboardParams.value.width, billboardParams.value.height)
-    }
-    console.log('已创建Billboard图层:', result)
-  } catch (error) {
-    console.error('创建Billboard图层失败:', error)
-  }
-}
-
-// 创建使用HTML内容的Billboard图层
-const createBillboardWithHTML = async () => {
-  try {
-    // 创建Billboard图层并使用HTML内容
-    // 获取点位信息
-    const pointInfo = await DasPointsTool.getAll()
-
-    const param = {
-      param: {
-        fileData: billboardParams.value.htmlContent,
-        width: billboardParams.value.width,
-        height: billboardParams.value.height,
-        blendMode: billboardParams.value.blendMode,
-        offsetX: screenOffsetParams.value.offsetX,
-        offsetY: screenOffsetParams.value.offsetY,
-        posLLH: pointInfo.posLLH
-      }
-    }
-
-    const result = await DasWidgetBillboardLayer.createInstance(param)
-    currentLayer.value = result
-    currentLayerId.value = result ? result.id : ''
-    if (result) {
-      await result.setScreenOffset(screenOffsetParams.value.offsetX, screenOffsetParams.value.offsetY)
-      await result.setBillboardSize(billboardParams.value.width, billboardParams.value.height)
-    }
-    console.log('已创建HTML内容Billboard图层:', result)
-  } catch (error) {
-    console.error('创建HTML内容Billboard图层失败:', error)
-  }
-}
-
-// 设置屏幕偏移
-const setScreenOffset = async () => {
-  try {
-    if (!currentLayer.value) {
-      console.warn('请先创建图层')
+    const { posLLH }: { posLLH?: number[] } = await DasPointsTool.getAll()
+    if (!posLLH || posLLH.length < 3) {
+      ElMessage.warning('请先在场景中选取标牌位置')
       return
     }
-    await currentLayer.value.setScreenOffset(screenOffsetParams.value.offsetX, screenOffsetParams.value.offsetY)
-    console.log('屏幕偏移已更新:', screenOffsetParams.value.offsetX, screenOffsetParams.value.offsetY)
+    const result = await DasWidgetBillboardLayer.createInstance({
+      param: { ...source, width, height, blendMode, offsetX, offsetY, posLLH }
+    })
+    if (!result) throw new Error('未返回标牌图层')
+    currentLayer.value = result
+    await result.setScreenOffset(offsetX, offsetY)
+    await result.setBillboardSize(width, height)
+    await result.setAutoScale(autoScale)
+    if (depthOffsetRate != null) await result.setDepthOffsetRate(depthOffsetRate)
   } catch (error) {
-    console.error('设置屏幕偏移失败:', error)
+    console.error('创建标牌失败', error)
+    ElMessage.error('创建标牌失败，请检查场景连接和选点')
   }
 }
 
-// 获取屏幕偏移
+const updateBillboardSize = () => {
+  const { width, height } = billboardParams.value
+  currentLayer.value?.setBillboardSize(width, height)
+}
+
+const setScreenOffset = () => {
+  const { offsetX, offsetY } = screenOffsetParams.value
+  currentLayer.value?.setScreenOffset(offsetX, offsetY)
+}
+
 const getScreenOffset = async () => {
-  try {
-    if (!currentLayer.value) {
-      console.warn('请先创建图层')
-      return
-    }
-    const offset = await currentLayer.value.getScreenOffset()
-    if (offset && offset.length >= 2) {
-      screenOffsetParams.value.offsetX = offset[0]
-      screenOffsetParams.value.offsetY = offset[1]
-    }
-    console.log('获取屏幕偏移:', offset)
-  } catch (error) {
-    console.error('获取屏幕偏移失败:', error)
-  }
+  if (!currentLayer.value) return
+  const [offsetX, offsetY] = await currentLayer.value.getScreenOffset()
+  screenOffsetParams.value = { offsetX, offsetY }
 }
 
-// 定位图层
-const locateLayer = async () => {
-  let pRoot = await DasGroupLayer.getRoot();
-  let allLayers = await pRoot.getAllLayer();
-  if(allLayers && allLayers.length > 0)
-  {
-    let classNameGet = await allLayers[0].requestClassName();
-    allLayers[0].flyToThis();
-  }
-}
+const getRootLayer = (): Promise<DasGroupLayer | null> => DasGroupLayer.getRoot()
 
-// 显隐图层
 const toggleLayerVisibility = async () => {
-  let pRoot = await DasGroupLayer.getRoot();
-  layerVisible.value = !layerVisible.value;
-  pRoot.setVisible(layerVisible.value);
+  const root = await getRootLayer()
+  if (!root) return
+  await root.setVisible(!layerVisible.value)
+  layerVisible.value = !layerVisible.value
 }
 
-// 删除图层
 const deleteLayer = async () => {
-  let pRoot = await DasGroupLayer.getRoot();
-  pRoot.removeAllLayer();
+  const root = await getRootLayer()
+  if (!root) return
+  await root.removeAllLayer()
   currentLayer.value = null
-  currentLayerId.value = '';
-}
-
-// 更新自动缩放
-const updateAutoScale = async () => {
-  try {
-    // 获取根图层下的所有图层
-    const rootLayer = await DasGroupLayer.getRoot()
-    const allLayers = await rootLayer.getAllLayer()
-    
-    // 找到目标Billboard图层
-    for (const layer of allLayers) {
-      const className = await layer.requestClassName()
-      if (className === 'DasWidgetBillboardLayer') {
-
-        let billboard = new DasWidgetBillboardLayer;
-        billboard.id = layer.id;
-        billboard.setAutoScale(billboardParams.value.autoScale)
-        console.log('Billboard自动缩放已更新:', billboardParams.value.autoScale)
-        break
-      }
-    }
-  } catch (error) {
-    console.error('更新自动缩放失败:', error)
-  }
-}
-
-// 更新Billboard尺寸
-const updateBillboardSize = async () => {
-  try {
-    // 获取根图层下的所有图层
-    const rootLayer = await DasGroupLayer.getRoot()
-    const allLayers = await rootLayer.getAllLayer()
-
-    // 找到目标Billboard图层
-    for (const layer of allLayers) {
-      const className = await layer.requestClassName()
-      if (className === 'DasWidgetBillboardLayer') {
-        let billboard = new DasWidgetBillboardLayer;
-        billboard.id = layer.id;
-        billboard.setBillboardSize(billboardParams.value.width, billboardParams.value.height)
-        console.log('Billboard尺寸已更新:', billboardParams.value.width, billboardParams.value.height)
-        break
-      }
-    }
-  } catch (error) {
-    console.error('更新Billboard尺寸失败:', error)
-  }
-}
-
-// 更新深度偏移系数
-const updateDepthOffsetRate = async () => {
-  try {
-    // 获取根图层下的所有图层
-    const rootLayer = await DasGroupLayer.getRoot()
-    const allLayers = await rootLayer.getAllLayer()
-    
-    // 找到目标Billboard图层
-    for (const layer of allLayers) {
-      const className = await layer.requestClassName()
-      if (className === 'DasWidgetBillboardLayer') {
-        let billboard = new DasWidgetBillboardLayer;
-        billboard.id = layer.id;
-        billboard.setDepthOffsetRate(billboardParams.value.depthOffsetRate)
-        console.log('Billboard深度偏移系数已更新:', billboardParams.value.depthOffsetRate)
-        break
-      }
-    }
-  } catch (error) {
-    console.error('更新深度偏移系数失败:', error)
-  }
-}
-
-// 更新混合模式
-const updateBlendMode = async () => {
-  try {
-    // 获取根图层下的所有图层
-    const rootLayer = await DasGroupLayer.getRoot()
-    const allLayers = await rootLayer.getAllLayer()
-    
-    // 找到目标Billboard图层
-    for (const layer of allLayers) {
-      const className = await layer.requestClassName()
-      if (className === 'DasWidgetBillboardLayer') {
-        let billboard = new DasWidgetBillboardLayer;
-        billboard.id = layer.id;
-        billboard.setBlendMode(billboardParams.value.blendMode)
-        console.log('Billboard混合模式已更新:', billboardParams.value.blendMode)
-        break
-      }
-    }
-  } catch (error) {
-    console.error('更新混合模式失败:', error)
-  }
 }
 </script>
 
 <template>
-  <div>
-    <div class="title">Billboard图层控制</div>
-    <div class="split_line"></div>
-
-    <!-- 工具状态控制 -->
-    <div class="control-group">
-      <el-button 
-        :type="isToolActive ? 'danger' : 'primary'" 
-        @click="isToolActive ? stopTool() : startTool()"
-        style="margin: 10px;">
-        {{ isToolActive ? '停止工具' : '启动工具' }}
+  <div class="billboard">
+    <div class="toolbar">
+      <el-button :type="isToolActive ? 'danger' : 'primary'" @click="toggleTool">
+        {{ isToolActive ? '停止点工具' : '启动点工具' }}
       </el-button>
-      
-      <el-button type="success" @click="createBillboardLayer" style="margin: 10px;">
-        创建URL Billboard
-      </el-button>
-      
-      <el-button type="success" @click="createBillboardWithHTML" style="margin: 10px;">
-        创建HTML Billboard
-      </el-button>
-    </div>
-    
-    <!-- 图层操作控制 -->
-    <div class="layer-control-group">
-      <el-button 
-        type="primary" 
-        @click="locateLayer" 
-        style="margin: 10px;">
-        定位图层
-      </el-button>
-      
-      <el-button 
-        :type="layerVisible ? 'warning' : 'success'" 
-        @click="toggleLayerVisibility"
-        style="margin: 10px;">
-        {{ layerVisible ? '隐藏图层' : '显示图层' }}
-      </el-button>
-      
-      <el-button 
-        type="danger" 
-        @click="deleteLayer"
-        style="margin: 10px;">
-        删除图层
-      </el-button>
+      <span>{{ isToolActive ? '点击场景选取标牌位置' : '启动后在场景中选点，再创建标牌' }}</span>
     </div>
 
-    <!-- 屏幕偏移控制组 -->
-    <div class="screen-offset-control-group">
-      <div class="section-title">屏幕偏移设置</div>
-      
-      <el-form-item label="X轴偏移" class="ruihua">
-        <el-input-number 
-          v-model="screenOffsetParams.offsetX" 
-          :min="-1000" 
-          :max="1000" 
-          style="width: 120px;">
-        </el-input-number>
-      </el-form-item>
-      
-      <el-form-item label="Y轴偏移" class="ruihua">
-        <el-input-number 
-          v-model="screenOffsetParams.offsetY" 
-          :min="-1000" 
-          :max="1000" 
-          style="width: 120px;">
-        </el-input-number>
-      </el-form-item>
-      
-      <el-button type="primary" @click="setScreenOffset" style="margin: 10px;">
-        设置屏幕偏移
-      </el-button>
-      
-      <el-button type="info" @click="getScreenOffset" style="margin: 10px;">
-        获取屏幕偏移
-      </el-button>
-    </div>
-
-    <!-- Billboard参数设置 -->
-    <div class="params-group">
-      <el-form-item label="网页URL" class="ruihua">
-        <el-input v-model="billboardParams.url" style="width: 300px;"></el-input>
-      </el-form-item>
-      
-      <el-form-item label="HTML内容" class="ruihua">
-        <el-input 
-          v-model="billboardParams.htmlContent" 
-          type="textarea" 
-          :rows="3" 
-          style="width: 300px;">
-        </el-input>
-      </el-form-item>
-      
-      <el-form-item label="宽度" class="ruihua">
-        <el-input-number v-model="billboardParams.width" :min="100" :max="2000" style="width: 120px;" @change="updateBillboardSize"></el-input-number>
-      </el-form-item>
-
-      <el-form-item label="高度" class="ruihua">
-        <el-input-number v-model="billboardParams.height" :min="100" :max="2000" style="width: 120px;" @change="updateBillboardSize"></el-input-number>
-      </el-form-item>
-      
-      <el-form-item label="自动缩放" class="ruihua">
-        <el-switch 
-          v-model="billboardParams.autoScale"
-          active-text="开启" 
-          inactive-text="关闭"
-          style="margin-left: 15px;"
-          active-color="#E1BB82"
-          @change="updateAutoScale">
-        </el-switch>
-      </el-form-item>
-      
-      <el-form-item label="深度偏移系数" class="ruihua">
-        <el-input-number 
-          v-model="billboardParams.depthOffsetRate" 
-          :min="0" 
-          :max="10" 
-          :step="0.1" 
-          style="width: 120px;"
-          @change="updateDepthOffsetRate">
-        </el-input-number>
-      </el-form-item>
-      
-      <el-form-item label="混合模式" class="ruihua">
-        <el-select 
-          v-model="billboardParams.blendMode" 
-          style="width: 120px;"
-          @change="updateBlendMode">
-          <el-option label="不透明" value="Opaque"></el-option>
-          <el-option label="遮罩" value="Masked"></el-option>
-          <el-option label="透明" value="Transparent"></el-option>
+    <el-form label-width="96px" label-position="left">
+      <el-form-item label="标牌样式">
+        <el-select v-model="preset" value-key="file" aria-label="标牌样式">
+          <el-option
+            v-for="item in presets" :key="item.file" :value="item"
+            :label="`${item.name}　${item.width} × ${item.height}`"
+          />
         </el-select>
       </el-form-item>
-    </div>
 
-    <!-- 工具状态提示 -->
-    <div class="status-panel" :class="{ 'active': isToolActive }">
-      <p>当前状态: {{ isToolActive ? '工具已激活' : '工具未激活' }}</p>
-      <p v-if="isToolActive">您可以在场景中点击添加Billboard</p>
-      <p v-if="currentLayerId">当前图层ID: {{ currentLayerId }}</p>
-      <p v-if="currentLayer">屏幕偏移: X={{ screenOffsetParams.offsetX }}, Y={{ screenOffsetParams.offsetY }}</p>
-    </div>
+      <div class="preview">
+        <iframe v-if="htmlContent" :srcdoc="htmlContent" title="HTML 标牌预览" sandbox="" tabindex="-1" />
+        <span v-else-if="templateState === 'error'">模板加载失败，请检查发布目录或切换样式</span>
+        <span v-else>{{ templateState === 'loading' ? '正在加载模板…' : '暂无预览' }}</span>
+      </div>
+
+      <el-form-item label="背景不透明度">
+        <el-slider v-model="opacity" :show-tooltip="false" aria-label="背景不透明度" />
+        <span class="percent">{{ opacity }}%</span>
+      </el-form-item>
+      <el-form-item label="宽 × 高">
+        <el-input-number v-model="billboardParams.width" :min="32" :max="2000" aria-label="宽度" @change="updateBillboardSize" />
+        <span class="times">×</span>
+        <el-input-number v-model="billboardParams.height" :min="32" :max="2000" aria-label="高度" @change="updateBillboardSize" />
+      </el-form-item>
+      <div class="actions">
+        <el-button type="primary" :disabled="!url.trim() || (!customUrl && templateState !== 'ready')" @click="createBillboard('url')">
+          创建 URL 标牌
+        </el-button>
+        <el-button type="success" :disabled="!htmlContent.trim()" @click="createBillboard('html')">创建 HTML 标牌</el-button>
+      </div>
+
+      <details>
+        <summary>编辑 URL 和 HTML 源码</summary>
+        <el-form-item label="网页 URL">
+          <el-input v-model="url" aria-label="网页 URL" />
+        </el-form-item>
+        <el-form-item label="HTML 内容">
+          <el-input v-model="htmlContent" type="textarea" :rows="5" :disabled="templateState === 'loading'" aria-label="HTML 内容" />
+        </el-form-item>
+      </details>
+
+      <h4>图层控制</h4>
+      <div class="actions">
+        <el-button type="primary" :disabled="!currentLayer" @click="currentLayer?.flyToThis()">定位标牌</el-button>
+        <el-button :type="layerVisible ? 'warning' : 'success'" @click="toggleLayerVisibility">
+          {{ layerVisible ? '隐藏全部图层' : '显示全部图层' }}
+        </el-button>
+        <el-button type="danger" @click="deleteLayer">删除全部图层</el-button>
+      </div>
+      <p v-if="currentLayer">当前标牌 ID　{{ currentLayer.id }}</p>
+      <el-form-item label="混合模式">
+        <el-select v-model="billboardParams.blendMode" @change="currentLayer?.setBlendMode($event)">
+          <el-option label="不透明" value="Opaque" />
+          <el-option label="遮罩" value="Masked" />
+          <el-option label="透明" value="Transparent" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="自动缩放">
+        <el-switch v-model="billboardParams.autoScale" active-text="开启" inactive-text="关闭" @change="currentLayer?.setAutoScale($event)" />
+      </el-form-item>
+      <el-form-item label="深度偏移系数">
+        <el-input-number v-model="billboardParams.depthOffsetRate" :min="0" :max="10" :step="0.1" @change="currentLayer?.setDepthOffsetRate($event)" />
+      </el-form-item>
+
+      <h4>屏幕偏移</h4>
+      <el-form-item label="X 轴 / Y 轴">
+        <el-input-number v-model="screenOffsetParams.offsetX" :min="-1000" :max="1000" aria-label="X 轴偏移" />
+        <span class="times">/</span>
+        <el-input-number v-model="screenOffsetParams.offsetY" :min="-1000" :max="1000" aria-label="Y 轴偏移" />
+      </el-form-item>
+      <div class="actions">
+        <el-button type="primary" :disabled="!currentLayer" @click="setScreenOffset">设置屏幕偏移</el-button>
+        <el-button type="info" :disabled="!currentLayer" @click="getScreenOffset">获取屏幕偏移</el-button>
+      </div>
+    </el-form>
   </div>
 </template>
 
 <style lang="scss" scoped>
-.control-group, .params-group, .layer-control-group, .screen-offset-control-group {
-  margin: 15px 0;
+.billboard {
+  color: #f3e7d6;
+  text-align: left;
+  font-family: "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+
+  :deep(.el-form-item__label) { color: inherit; }
+  .el-form-item { margin-bottom: 12px; }
+  .el-input-number { flex: 1; min-width: 112px; }
+  .el-slider { flex: 1; }
+  .percent { width: 54px; text-align: right; }
+  .times { margin: 0 10px; }
 }
 
-.screen-offset-control-group {
-  padding: 15px;
-  border: 1px solid rgba(225, 187, 130, 0.3);
-  border-radius: 5px;
-  background: rgba(225, 187, 130, 0.05);
+.toolbar, .actions {
+  display: flex;
+  align-items: center;
+  margin-bottom: 14px;
+  gap: 12px;
+
+  .el-button { flex: 1; margin: 0; }
 }
 
-.section-title {
-  font-size: 16px;
-  color: #e1bb82;
-  font-weight: bold;
-  margin-bottom: 10px;
-  border-bottom: 1px solid rgba(225, 187, 130, 0.3);
-  padding-bottom: 5px;
+.toolbar {
+  font-size: 13px;
+  color: #d4c9b8;
+  .el-button { flex: none; }
 }
 
-.status-panel {
-  padding: 10px;
-  margin: 10px;
-  border-radius: 5px;
-  background: rgba(225, 187, 130, 0.1);
-  color: #e1bb82;
-  
-  &.active {
-    background: rgba(225, 187, 130, 0.2);
+.preview {
+  height: 174px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: repeating-conic-gradient(#464744 0 25%, #3d3e3b 0 50%) 0 0 / 24px 24px;
+
+  iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    pointer-events: none;
   }
 }
-</style> 
+
+summary, h4 {
+  color: #e1bb82;
+  font-size: 15px;
+  margin: 0 0 14px;
+}
+
+summary { cursor: pointer; }
+h4 { padding-top: 14px; border-top: 1px solid rgba(225, 187, 130, .3); }
+p { overflow-wrap: anywhere; }
+</style>

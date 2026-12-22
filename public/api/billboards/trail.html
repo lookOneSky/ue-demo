@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>南岩宫 · 步道指引</title>
+  <style>
+    html, body, svg { width: 100%; height: 100%; margin: 0; display: block; overflow: hidden; background: transparent; }
+    text { font-family: "Microsoft YaHei", sans-serif; fill: white; text-shadow: 0 1px 3px #003f3c; }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 96" role="img" aria-label="南岩宫，向右 680 米">
+    <defs>
+      <linearGradient id="pine" x2="1" y2=".45">
+        <stop stop-color="#063b3b"/>
+        <stop offset="1" stop-color="#0c8175"/>
+      </linearGradient>
+      <path id="sign" d="M12 6H288Q293 6 296 9L334 44Q338 48 334 52L296 87Q293 90 288 90H12Q3 90 3 81V15Q3 6 12 6Z"/>
+    </defs>
+    <g id="backdrop" opacity="0.85">
+      <use href="#sign" fill="url(#pine)"/>
+      <path d="M244 6l45 42-45 42h44l46-42-46-42z" fill="#a1ffcd" fill-opacity=".12"/>
+    </g>
+    <use href="#sign" fill="none" stroke="#baffea" stroke-width="2"/>
+    <g stroke="#baffea" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="45" cy="47" r="26" stroke-width="1.4"/>
+      <circle cx="47" cy="33" r="3.5" fill="#d0fff0"/>
+      <path d="M35 60l7-11 3-10 7 6 6 1M43 49l7 4 2 9M38 39l-3 10m23-7-4 20" stroke-width="3"/>
+      <path d="M273 48h35m-16-16 17 16-17 16" stroke-width="5" stroke="white"/>
+    </g>
+    <text x="87" y="48" font-size="28" font-weight="bold" letter-spacing="4">南岩宫</text>
+    <text x="88" y="69" font-size="11" letter-spacing="1.8" style="fill:#c5ffea">NANYAN PALACE</text>
+    <text x="194" y="56" font-size="24" font-weight="bold">680<tspan font-size="15"> m</tspan></text>
+  </svg>
+  <script src="./opacity.js"></script>
+</body>
+</html>
