@@ -29,10 +29,19 @@ export function mountWasmCanvas(container, canvas) {
     canvas.style.setProperty(property, value, 'important')
   }
 
+  const preventContextMenu = event => event.preventDefault()
+  const targets = container === canvas ? [canvas] : [container, canvas]
+  for (const target of targets) {
+    target.addEventListener?.('contextmenu', preventContextMenu)
+  }
+
   let restored = false
   return () => {
     if (restored) return
     restored = true
+    for (const target of targets) {
+      target.removeEventListener?.('contextmenu', preventContextMenu)
+    }
     if (style === null) canvas.removeAttribute('style')
     else canvas.setAttribute('style', style)
     if (parent) parent.insertBefore(canvas, nextSibling?.parentNode === parent ? nextSibling : null)

@@ -36,7 +36,18 @@ function runtime() {
   function emit(type, target, code = 'KeyW') {
     for (const entry of listeners.filter(entry => entry.type === type)) entry.listener.call(window, { type, target, code })
   }
-  return { window, listeners, host, canvas, input, outside, delivered, emit, keyEventHandlerFunc, add, remove }
+  function emitMouse(type, target, button = 2) {
+    const event = {
+      type,
+      target,
+      button,
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true },
+    }
+    for (const entry of listeners.filter(entry => entry.type === type)) entry.listener.call(window, event)
+    return event
+  }
+  return { window, listeners, host, canvas, input, outside, delivered, emit, emitMouse, keyEventHandlerFunc, add, remove }
 }
 
 test('UE keys keep their receiver before mount and while canvas is focused', () => {
@@ -116,4 +127,28 @@ test('unmount permits game input and disposal restores original registration met
   env.window.removeEventListener('keydown', env.keyEventHandlerFunc, true)
   env.emit('keydown', env.canvas)
   assert.equal(env.delivered.length, 1)
+  assert.deepEqual(env.listeners.map(entry => entry.type), ['keyup'])
+})
+
+test('contextmenu is prevented on the UE canvas and after dragging off canvas, while workbench UI keeps its menu', () => {
+  const env = runtime()
+  assert.equal(env.emitMouse('contextmenu', env.canvas).defaultPrevented, false)
+  env.window.dasDemoInput.setHost(env.host, env.canvas)
+
+  assert.equal(env.emitMouse('contextmenu', env.canvas).defaultPrevented, true)
+  assert.equal(env.emitMouse('contextmenu', env.input).defaultPrevented, false)
+  assert.equal(env.emitMouse('contextmenu', env.outside).defaultPrevented, false)
+
+  // Right-button drag starting on canvas and released over workbench UI still suppresses the trailing contextmenu.
+  env.emitMouse('mousedown', env.canvas, 2)
+  env.emitMouse('mouseup', env.input, 2)
+  assert.equal(env.emitMouse('contextmenu', env.input).defaultPrevented, true)
+
+  // A subsequent right-click directly on workbench UI is not suppressed.
+  env.emitMouse('mousedown', env.input, 2)
+  env.emitMouse('mouseup', env.input, 2)
+  assert.equal(env.emitMouse('contextmenu', env.input).defaultPrevented, false)
+
+  env.window.dasDemoInput.clearHost()
+  assert.equal(env.emitMouse('contextmenu', env.canvas).defaultPrevented, false)
 })

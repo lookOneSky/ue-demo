@@ -9,6 +9,7 @@ class Element {
     this.parentNode = null
     this.children = []
     this.attributes = new Map()
+    this.listeners = new Map()
     this.width = 1920
     this.height = 1080
     this.style = {
@@ -50,6 +51,21 @@ class Element {
   getAttribute(name) { return this.attributes.get(name) ?? null }
   setAttribute(name, value) { this.attributes.set(name, value) }
   removeAttribute(name) { this.attributes.delete(name) }
+
+  addEventListener(type, listener) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+    this.listeners.get(type).add(listener)
+  }
+
+  removeEventListener(type, listener) {
+    this.listeners.get(type)?.delete(listener)
+  }
+
+  dispatchContextMenu() {
+    const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
+    for (const listener of this.listeners.get('contextmenu') || []) listener(event)
+    return event
+  }
 }
 
 function fixture() {
@@ -115,4 +131,15 @@ test('mounting rejects cross-document canvases and ancestor cycles before changi
   assert.throws(() => mountWasmCanvas(container, canvas), /不能包含视口/)
   assert.equal(canvas.parentNode, parent)
   assert.equal(canvas.getAttribute('style'), null)
+})
+
+test('mounting suppresses contextmenu on the viewport and canvas until restored', () => {
+  const { parent, container, canvas } = fixture()
+  parent.appendChild(canvas)
+  const restore = mountWasmCanvas(container, canvas)
+  assert.equal(canvas.dispatchContextMenu().defaultPrevented, true)
+  assert.equal(container.dispatchContextMenu().defaultPrevented, true)
+  restore()
+  assert.equal(canvas.dispatchContextMenu().defaultPrevented, false)
+  assert.equal(container.dispatchContextMenu().defaultPrevented, false)
 })

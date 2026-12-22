@@ -8,6 +8,8 @@
   let host
   let canvas
   let handlerNames = ['keyEventHandlerFunc']
+  let rightButtonFromCanvas = false
+  let resetRightButtonTimer = 0
 
   function capture(options) {
     return typeof options === 'boolean' ? options : Boolean(options?.capture)
@@ -15,6 +17,47 @@
 
   function find(type, listener, options) {
     return registrations.find(entry => entry.type === type && entry.listener === listener && entry.capture === capture(options))
+  }
+
+  function isCanvasTarget(target) {
+    return Boolean(canvas && target instanceof Node && canvas.contains(target))
+  }
+
+  function cancelRightButtonReset() {
+    if (!resetRightButtonTimer) return
+    if (typeof clearTimeout === 'function') clearTimeout(resetRightButtonTimer)
+    else if (typeof window.clearTimeout === 'function') window.clearTimeout(resetRightButtonTimer)
+    resetRightButtonTimer = 0
+  }
+
+  function clearRightButtonSuppression() {
+    cancelRightButtonReset()
+    rightButtonFromCanvas = false
+  }
+
+  function onMouseDown(event) {
+    clearRightButtonSuppression()
+    if (event.button === 2 && isCanvasTarget(event.target)) {
+      rightButtonFromCanvas = true
+    }
+  }
+
+  function onMouseUp(event) {
+    if (!rightButtonFromCanvas || event.button !== 2) return
+    cancelRightButtonReset()
+    const clear = () => {
+      resetRightButtonTimer = 0
+      rightButtonFromCanvas = false
+    }
+    if (typeof setTimeout === 'function') resetRightButtonTimer = setTimeout(clear, 250)
+    else if (typeof window.setTimeout === 'function') resetRightButtonTimer = window.setTimeout(clear, 250)
+  }
+
+  function onContextMenu(event) {
+    if (!canvas) return
+    if (!isCanvasTarget(event.target) && !rightButtonFromCanvas) return
+    event.preventDefault()
+    clearRightButtonSuppression()
   }
 
   function addListener(type, listener, options) {
@@ -49,6 +92,16 @@
     return remove.call(this, type, entry ? entry.wrapped : listener, options)
   }
 
+  const contextListeners = [
+    ['mousedown', onMouseDown, true],
+    ['mouseup', onMouseUp, true],
+    ['contextmenu', onContextMenu, true],
+    ['blur', clearRightButtonSuppression, true],
+  ]
+  for (const [type, listener, options] of contextListeners) {
+    add.call(window, type, listener, options)
+  }
+
   window.addEventListener = addListener
   window.removeEventListener = removeListener
   window.dasDemoInput = {
@@ -63,9 +116,13 @@
       host = undefined
       canvas = undefined
       pressed.clear()
+      clearRightButtonSuppression()
     },
     dispose() {
       this.clearHost()
+      for (const [type, listener, options] of contextListeners) {
+        remove.call(window, type, listener, options)
+      }
       for (const entry of registrations) {
         remove.call(window, entry.type, entry.wrapped, entry.options)
         add.call(window, entry.type, entry.listener, entry.options)
